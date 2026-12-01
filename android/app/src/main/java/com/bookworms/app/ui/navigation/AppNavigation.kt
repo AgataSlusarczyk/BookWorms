@@ -44,6 +44,7 @@ import com.bookworms.app.ui.book.CopyMessage
 import com.bookworms.app.ui.book.findGroupComment
 import com.bookworms.app.ui.book.shareBook
 import com.bookworms.app.ui.browse.BrowseScreen
+import com.bookworms.app.ui.browse.Book
 import com.bookworms.app.ui.browse.BrowseViewModel
 import com.bookworms.app.ui.components.LoadStateScreen
 import com.bookworms.app.ui.friends.FriendProfileScreen
@@ -80,6 +81,10 @@ import com.bookworms.app.ui.library.MyBooksViewModel
 import com.bookworms.app.ui.library.MyCopyScreen
 import com.bookworms.app.ui.library.toForm
 import com.bookworms.app.ui.lists.AddBooksToListScreen
+import com.bookworms.app.ui.lists.CreateListViewModel
+import com.bookworms.app.ui.lists.CustomListsViewModel
+import com.bookworms.app.ui.lists.ListEvent
+import com.bookworms.app.ui.lists.ListViewModel
 import com.bookworms.app.ui.lists.CreateListScreen
 import com.bookworms.app.ui.lists.EditListScreen
 import com.bookworms.app.ui.lists.MyListDetailsScreen
@@ -87,8 +92,6 @@ import com.bookworms.app.ui.lists.MyListsScreen
 import com.bookworms.app.ui.lists.Shelf
 import com.bookworms.app.ui.lists.ShelfScreen
 import com.bookworms.app.ui.lists.ShelvesViewModel
-import com.bookworms.app.ui.lists.customLists
-import com.bookworms.app.ui.lists.listBooks
 import com.bookworms.app.ui.loans.LoansScreen
 import com.bookworms.app.ui.loans.LoansTab
 import com.bookworms.app.ui.loans.LoansViewModel
@@ -137,11 +140,12 @@ private object Routes {
     const val CHANGE_PASSWORD = "change_password"
     const val EDIT_PROFILE = "edit_profile"
     const val CREATE_LIST = "create_list"
-    const val LIST_DETAILS = "list_details/{listName}"
+    // {listId} = the list's id on the server.
+    const val LIST_DETAILS = "list_details/{listId}"
     // {shelf} = Favorites, WantToRead or Read.
     const val SHELF = "shelf/{shelf}"
-    const val EDIT_LIST = "edit_list/{listName}"
-    const val ADD_BOOKS_TO_LIST = "add_books_to_list/{listName}"
+    const val EDIT_LIST = "edit_list/{listId}"
+    const val ADD_BOOKS_TO_LIST = "add_books_to_list/{listId}"
     // {groupId} = the group's id on the server.
     const val GROUP_DETAILS = "group_details/{groupId}"
     const val EDIT_GROUP = "edit_group/{groupId}"
@@ -166,11 +170,10 @@ private object Routes {
         return if (options.isEmpty()) "add_comment/$isbn" else "add_comment/$isbn?" + options.joinToString("&")
     }
 
-    // Uri.encode turns spaces and other special characters into a form that fits in a route.
-    fun listDetails(listName: String) = "list_details/${Uri.encode(listName)}"
+    fun listDetails(listId: String) = "list_details/$listId"
     fun shelf(shelf: Shelf) = "shelf/${shelf.name}"
-    fun editList(listName: String) = "edit_list/${Uri.encode(listName)}"
-    fun addBooksToList(listName: String) = "add_books_to_list/${Uri.encode(listName)}"
+    fun editList(listId: String) = "edit_list/$listId"
+    fun addBooksToList(listId: String) = "add_books_to_list/$listId"
     fun groupDetails(groupId: String) = "group_details/$groupId"
     fun editGroup(groupId: String) = "edit_group/$groupId"
     fun groupChat(groupId: String) = "group_chat/$groupId"
@@ -410,16 +413,25 @@ fun AppNavigation() {
         composable(Routes.LISTS) {
             val viewModel: ShelvesViewModel = viewModel()
             val shelves by viewModel.shelves.collectAsState()
+            val listsViewModel: CustomListsViewModel = viewModel()
+            val customLists by listsViewModel.lists.collectAsState()
             // Runs each time My lists shows up again, e.g. after a heart was tapped on Book details.
-            LaunchedEffect(Unit) { viewModel.refresh() }
+            LaunchedEffect(Unit) {
+                viewModel.refresh()
+                listsViewModel.refresh()
+            }
             MyListsScreen(
                 onNavigate = navigateBottomBar,
-                onListClick = { listName -> navController.navigate(Routes.listDetails(listName)) },
+                onListClick = { listId -> navController.navigate(Routes.listDetails(listId)) },
                 onCreateListClick = { navController.navigate(Routes.CREATE_LIST) },
                 onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
                 onSeeAllClick = { shelf -> navController.navigate(Routes.shelf(shelf)) },
                 shelves = shelves,
-                onRetryClick = viewModel::refresh,
+                customLists = customLists,
+                onRetryClick = {
+                    viewModel.refresh()
+                    listsViewModel.refresh()
+                },
             )
         }
 
@@ -466,59 +478,103 @@ fun AppNavigation() {
         }
 
         composable(Routes.CREATE_LIST) {
+            val viewModel: CreateListViewModel = viewModel()
+            val saving by viewModel.saving.collectAsState()
+            val search = bookSearch()
+            // Only to tell a name that's taken – the form waits for nothing.
+            val listsViewModel: CustomListsViewModel = viewModel()
+            val lists by listsViewModel.lists.collectAsState()
+            LaunchedEffect(Unit) { listsViewModel.refresh() }
+            // Opens the new list. popUpTo takes Create list off the stack, so Back goes to My lists, not here.
+            HandleListEvents(viewModel.events, navController, closeOnOpen = Routes.CREATE_LIST)
+
             CreateListScreen(
-                // Opens the new list. popUpTo takes Create list off the stack, so Back goes to My lists, not here.
-                onCreateClick = { listName ->
-                    navController.navigate(Routes.listDetails(listName)) {
-                        popUpTo(Routes.CREATE_LIST) { inclusive = true }
-                    }
-                },
+                lists = (lists as? LoadState.Ready)?.data.orEmpty(),
+                search = search.query,
+                onSearchChange = search.viewModel::onQueryChange,
+                results = search.results,
+                onRetrySearchClick = search.viewModel::retry,
+                saving = saving,
+                onCreateClick = viewModel::create,
                 onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
                 onBackClick = { navController.popBackStack() },
             )
         }
 
-        composable(Routes.LIST_DETAILS) { backStackEntry ->
-            // The route gives the name back already decoded, e.g. "Holiday reads".
-            val listName = backStackEntry.arguments?.getString("listName").orEmpty()
+        composable(Routes.LIST_DETAILS) { entry ->
+            val viewModel = listViewModel(navController, entry)
+            val list by viewModel.list.collectAsState()
+            val listId = entry.arguments?.getString("listId").orEmpty()
+            // Runs each time the list shows up again, e.g. after a book's page was opened and closed.
+            LaunchedEffect(Unit) { viewModel.refresh() }
             MyListDetailsScreen(
-                listName = listName,
+                list = list,
                 onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
-                onEditClick = { navController.navigate(Routes.editList(listName)) },
-                onAddBooksClick = { navController.navigate(Routes.addBooksToList(listName)) },
+                onEditClick = { navController.navigate(Routes.editList(listId)) },
+                onAddBooksClick = { navController.navigate(Routes.addBooksToList(listId)) },
                 onBackClick = { navController.popBackStack() },
+                onRetryClick = viewModel::refresh,
             )
         }
 
-        composable(Routes.EDIT_LIST) { backStackEntry ->
-            val listName = backStackEntry.arguments?.getString("listName").orEmpty()
-            EditListScreen(
-                listName = listName,
-                // Opens the list again under its (maybe new) name. popUpTo removes the old list
-                // and this form from the pile, so Back goes to My lists.
-                onSaveClick = { newName ->
-                    navController.navigate(Routes.listDetails(newName)) {
-                        popUpTo(Routes.LIST_DETAILS) { inclusive = true }
-                    }
-                },
-                // The list is gone, so we go all the way back to My lists.
-                onDeleteClick = { navController.popBackStack(Routes.LISTS, inclusive = false) },
-                onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
+        composable(Routes.EDIT_LIST) { entry ->
+            val viewModel = listViewModel(navController, entry)
+            val state by viewModel.list.collectAsState()
+            val saving by viewModel.saving.collectAsState()
+            val search = bookSearch()
+            val listsViewModel: CustomListsViewModel = viewModel()
+            val lists by listsViewModel.lists.collectAsState()
+            LaunchedEffect(Unit) { listsViewModel.refresh() }
+            HandleListEvents(viewModel.events, navController)
+
+            LoadStateScreen(
+                state = state,
+                failedMessage = stringResource(R.string.load_list_failed),
+                onRetryClick = viewModel::refresh,
                 onBackClick = { navController.popBackStack() },
-            )
+            ) { list ->
+                EditListScreen(
+                    list = list,
+                    lists = (lists as? LoadState.Ready)?.data.orEmpty(),
+                    search = search.query,
+                    onSearchChange = search.viewModel::onQueryChange,
+                    results = search.results,
+                    onRetrySearchClick = search.viewModel::retry,
+                    saving = saving,
+                    onSaveClick = viewModel::update,
+                    onDeleteClick = viewModel::delete,
+                    onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
+                    onBackClick = { navController.popBackStack() },
+                )
+            }
         }
 
-        composable(Routes.ADD_BOOKS_TO_LIST) { backStackEntry ->
-            val listName = backStackEntry.arguments?.getString("listName").orEmpty()
-            AddBooksToListScreen(
-                listName = listName,
-                // TODO: the books on this list from the server.
-                isbnsOnList = listBooks.map { it.book.isbn },
-                // TODO: add the books on the server first. For now it just goes back to the list.
-                onAddClick = { navController.popBackStack() },
-                onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
+        composable(Routes.ADD_BOOKS_TO_LIST) { entry ->
+            val viewModel = listViewModel(navController, entry)
+            val state by viewModel.list.collectAsState()
+            val saving by viewModel.saving.collectAsState()
+            val search = bookSearch()
+            HandleListEvents(viewModel.events, navController)
+
+            LoadStateScreen(
+                state = state,
+                failedMessage = stringResource(R.string.load_list_failed),
+                onRetryClick = viewModel::refresh,
                 onBackClick = { navController.popBackStack() },
-            )
+            ) { list ->
+                AddBooksToListScreen(
+                    listName = list.name,
+                    booksOnList = list.books.map { it.bookId }.toSet(),
+                    search = search.query,
+                    onSearchChange = search.viewModel::onQueryChange,
+                    results = search.results,
+                    onRetrySearchClick = search.viewModel::retry,
+                    saving = saving,
+                    onAddClick = viewModel::addBooks,
+                    onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
+                    onBackClick = { navController.popBackStack() },
+                )
+            }
         }
 
         composable(Routes.GROUP_DETAILS) { entry ->
@@ -1019,6 +1075,7 @@ fun AppNavigation() {
             val busyCopy by viewModel.busyCopy.collectAsState()
             val copyMessage by viewModel.copyMessage.collectAsState()
             val shelfFailed by viewModel.shelfFailed.collectAsState()
+            val lists by viewModel.lists.collectAsState()
             val context = LocalContext.current
 
             // Said once, when the heart or the reading status didn't reach the server.
@@ -1065,7 +1122,9 @@ fun AppNavigation() {
                     onJoinQueue = viewModel::joinQueue,
                     onLeaveQueue = viewModel::leaveQueue,
                     busyCopyId = busyCopy,
-                    customLists = customLists,
+                    lists = lists,
+                    onOpenLists = viewModel::loadLists,
+                    onToggleList = viewModel::toggleList,
                     onShareClick = { shareBook(context, book) },
                     // Opens Add book with this book's details already filled in.
                     onOwnBookClick = { navController.navigate(Routes.addBookManual(book.isbn)) },
@@ -1266,6 +1325,46 @@ private fun HandleGroupEvents(events: Flow<GroupEvent>, navController: NavContro
             }
         }
     }
+}
+
+// One opened list's ViewModel lives with the list's page, so Edit list and Add books opened from it
+// share it: after a change, the list already shows it.
+@Composable
+private fun listViewModel(navController: NavController, entry: NavBackStackEntry): ListViewModel {
+    val owner = remember(entry) {
+        if (entry.destination.route == Routes.LIST_DETAILS) entry else navController.getBackStackEntry(Routes.LIST_DETAILS)
+    }
+    val listId = owner.arguments?.getString("listId").orEmpty()
+    return viewModel(owner) { ListViewModel(listId) }
+}
+
+@Composable
+private fun HandleListEvents(events: Flow<ListEvent>, navController: NavController, closeOnOpen: String? = null) {
+    val context = LocalContext.current
+    LaunchedEffect(events) {
+        events.collect { event ->
+            when (event) {
+                is ListEvent.Opened -> navController.navigate(Routes.listDetails(event.listId)) {
+                    if (closeOnOpen != null) popUpTo(closeOnOpen) { inclusive = true }
+                }
+                ListEvent.Saved -> navController.popBackStack()
+                // The list is gone, so we go all the way back to My lists.
+                ListEvent.Deleted -> navController.popBackStack(Routes.LISTS, inclusive = false)
+                is ListEvent.Failed -> Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+// The search for books to put on a list, from the server. Each screen that uses it has its own.
+private class BookSearch(val viewModel: BrowseViewModel, val query: String, val results: LoadState<List<Book>>)
+
+@Composable
+private fun bookSearch(): BookSearch {
+    val viewModel: BrowseViewModel = viewModel()
+    val query by viewModel.query.collectAsState()
+    val results by viewModel.results.collectAsState()
+    return BookSearch(viewModel, query, results)
 }
 
 // How many of the newest members Invite shows.

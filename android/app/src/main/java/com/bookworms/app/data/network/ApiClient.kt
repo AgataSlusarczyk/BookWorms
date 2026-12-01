@@ -44,6 +44,7 @@ object ApiClient {
     val loans: LoansApi = retrofit.create(LoansApi::class.java)
     val groups: GroupsApi = retrofit.create(GroupsApi::class.java)
     val shelf: ShelfApi = retrofit.create(ShelfApi::class.java)
+    val lists: ListsApi = retrofit.create(ListsApi::class.java)
     val friends: FriendsApi = retrofit.create(FriendsApi::class.java)
     val notifications: NotificationsApi = retrofit.create(NotificationsApi::class.java)
 

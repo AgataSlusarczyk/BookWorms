@@ -7,6 +7,7 @@ import com.bookworms.app.data.network.ShelfStateDto
 import com.bookworms.app.ui.book.ReadingStatus
 import com.bookworms.app.ui.lists.Shelf
 import com.bookworms.app.ui.lists.ShelfBook
+import com.bookworms.app.ui.lists.toListStatus
 import java.time.Instant
 
 // The heart and the reading status of one book.
@@ -24,12 +25,15 @@ class ShelfRepository(private val api: ShelfApi = ApiClient.shelf) {
             val isbn = dto.book.isbn ?: continue
             fun add(shelf: Shelf, at: String?) {
                 shelves.getOrPut(shelf) { mutableListOf() } += ShelfBook(
+                    bookId = dto.book.id,
                     isbn = isbn,
                     title = dto.book.title,
                     author = dto.book.authors.orEmpty(),
                     coverUrl = serverUrl(dto.book.coverUrl),
                     addedAt = at?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now(),
                     isFavorite = dto.favorite,
+                    // Only Want to read shows whether the book can be borrowed – on the others it's read or loved already.
+                    availability = if (shelf == Shelf.WantToRead) dto.availability?.toListStatus() else null,
                 )
             }
             if (dto.favorite) add(Shelf.Favorites, dto.favoritedAt)

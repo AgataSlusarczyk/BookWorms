@@ -16,15 +16,21 @@ enum class Shelf(@StringRes val label: Int) {
     Read(R.string.tab_read),
 }
 
-// One book on a shelf. addedAt = when it was put there (the heart tapped, the status picked).
+// One book on a shelf or on one of the user's own lists.
+// addedAt = when it was put there (the heart tapped, the status picked, added to the list).
 internal data class ShelfBook(
+    // The book's id on the server.
+    val bookId: String,
     val isbn: String,
     val title: String,
     val author: String,
     val coverUrl: String?,
     val addedAt: Instant,
-    // A full heart on every shelf, not only on Favorites.
-    val isFavorite: Boolean,
+    // A full heart on every shelf, not only on Favorites. null = not known (the user's own lists) – no heart.
+    val isFavorite: Boolean?,
+    // Whether someone in the user's groups can lend it. Only on Want to read and the user's own lists;
+    // null there = nobody has it to lend.
+    val availability: ListStatus? = null,
 ) {
     // 0 for today.
     val addedDaysAgo: Int get() = Duration.between(addedAt, Instant.now()).toDays().toInt().coerceAtLeast(0)
@@ -45,6 +51,17 @@ internal enum class ShelfSort(@StringRes val label: Int) {
                 .thenBy(polishOrder) { it.title }
         )
     }
+}
+
+// "Available now" on Want to read and the user's own lists: only the books that can be borrowed right away.
+internal fun List<ShelfBook>.onlyAvailable(only: Boolean): List<ShelfBook> =
+    if (only) filter { it.availability == ListStatus.Available } else this
+
+// The server's AVAILABLE / BORROWED. null for anything else.
+internal fun String.toListStatus(): ListStatus? = when (this) {
+    "AVAILABLE" -> ListStatus.Available
+    "BORROWED" -> ListStatus.Borrowed
+    else -> null
 }
 
 // Sorts like a Polish dictionary: "Ł" comes right after "L", not after "Z".

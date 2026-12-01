@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,28 +34,36 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
+import com.bookworms.app.data.LoadState
 import com.bookworms.app.ui.auth.FieldShape
 import com.bookworms.app.ui.auth.LabeledField
 import com.bookworms.app.ui.auth.authFieldColors
 import com.bookworms.app.ui.browse.Book
-import com.bookworms.app.ui.browse.filterBooks
 import com.bookworms.app.ui.browse.sampleBooks
 import com.bookworms.app.ui.components.AppCard
 import com.bookworms.app.ui.components.AppTopBar
 import com.bookworms.app.ui.components.BookRow
+import com.bookworms.app.ui.components.LoadFailedMessage
+import com.bookworms.app.ui.components.LoadingIndicator
 import com.bookworms.app.ui.components.SectionHeader
 import com.bookworms.app.ui.components.mistedBackground
 import com.bookworms.app.ui.theme.BookWormsTheme
-
-private const val MaxListNameLength = 30
 
 // Enough results to find the book, without pushing the rest of the form far down.
 private const val MaxSearchResults = 5
 
 @Composable
-fun CreateListScreen(
-    // Gets the new list's name, so the app can open it.
-    onCreateClick: (listName: String) -> Unit,
+internal fun CreateListScreen(
+    // The user's lists, so a name that's taken shows right away.
+    lists: List<CustomList>,
+    // The search for books to add, from the server (see BrowseViewModel).
+    search: String,
+    onSearchChange: (String) -> Unit,
+    results: LoadState<List<Book>>,
+    onRetrySearchClick: () -> Unit,
+    // true while the list is being made – the button waits.
+    saving: Boolean,
+    onCreateClick: (name: String, description: String, books: List<Book>) -> Unit,
     onBookClick: (isbn: String) -> Unit,
     onBackClick: () -> Unit,
 ) {
@@ -63,8 +72,13 @@ fun CreateListScreen(
         buttonText = stringResource(R.string.create_list),
         searchLabel = R.string.list_books_label,
         addedHeader = R.string.list_books_added,
-        // TODO: create the list with its books on the server first.
-        onSubmit = { name -> onCreateClick(name) },
+        lists = lists,
+        search = search,
+        onSearchChange = onSearchChange,
+        results = results,
+        onRetrySearchClick = onRetrySearchClick,
+        saving = saving,
+        onSubmit = onCreateClick,
         onBookClick = onBookClick,
         onBackClick = onBackClick,
     )
@@ -79,29 +93,34 @@ internal fun ListFormScreen(
     @StringRes searchLabel: Int,
     // Header above the picked books, e.g. "Added · 2". Gets the number of books.
     @StringRes addedHeader: Int,
-    onSubmit: (listName: String) -> Unit,
+    lists: List<CustomList>,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    results: LoadState<List<Book>>,
+    onRetrySearchClick: () -> Unit,
+    saving: Boolean,
+    onSubmit: (name: String, description: String, books: List<Book>) -> Unit,
     onBookClick: (isbn: String) -> Unit,
     onBackClick: () -> Unit,
     initialName: String = "",
-    initialIsbns: List<String> = emptyList(),
+    initialDescription: String = "",
+    initialBooks: List<Book> = emptyList(),
     belowButton: @Composable ColumnScope.() -> Unit = {},
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
-    var description by rememberSaveable { mutableStateOf("") }
-    var search by rememberSaveable { mutableStateOf("") }
-    // Only the ISBNs, because a plain list of texts survives turning the phone.
-    var addedIsbns by rememberSaveable { mutableStateOf(initialIsbns) }
+    var description by rememberSaveable { mutableStateOf(initialDescription) }
+    // Whole books, not only ISBNs: the search results change while typing, but the picked books stay.
+    var addedBooks by rememberSaveable(stateSaver = BooksSaver) { mutableStateOf(initialBooks) }
 
-    // Two lists with the same name would be easy to mix up, so we don't allow it (big and small letters count as the same).
     // The list being edited may keep its own name.
     val trimmedName = name.trim()
-    val nameTaken = customLists
-        .filterNot { it.equals(initialName, ignoreCase = true) }
-        .any { it.equals(trimmedName, ignoreCase = true) }
+    val nameTaken = isListNameTaken(trimmedName, lists, own = initialName.ifEmpty { null })
 
-    // TODO: search all books on the server, not only the sample ones.
-    val addedBooks = addedIsbns.mapNotNull { isbn -> sampleBooks.find { it.isbn == isbn } }
-    val results = if (search.isBlank()) emptyList() else filterBooks(sampleBooks, search).filter { it.isbn !in addedIsbns }.take(MaxSearchResults)
+    val addedIsbns = addedBooks.map { it.isbn }
+    val shownResults = (results as? LoadState.Ready)?.data.orEmpty()
+        // Only books the server knows can go on a list.
+        .filter { it.id != null && it.isbn !in addedIsbns }
+        .take(MaxSearchResults)
 
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -145,7 +164,8 @@ internal fun ListFormScreen(
             LabeledField(label = stringResource(R.string.group_description_label)) {
                 OutlinedTextField(
                     value = description,
-                    onValueChange = { description = it },
+                    // The same limit as on the server.
+                    onValueChange = { description = it.take(MaxListDescriptionLength) },
                     shape = FieldShape,
                     colors = authFieldColors(),
                     placeholder = { Text(stringResource(R.string.list_description_placeholder)) },
@@ -162,7 +182,7 @@ internal fun ListFormScreen(
             LabeledField(label = stringResource(searchLabel)) {
                 OutlinedTextField(
                     value = search,
-                    onValueChange = { search = it },
+                    onValueChange = onSearchChange,
                     singleLine = true,
                     shape = FieldShape,
                     colors = authFieldColors(),
@@ -175,22 +195,26 @@ internal fun ListFormScreen(
             // Results while typing. "+" adds the book and hides it from the results.
             if (search.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                if (results.isEmpty()) {
-                    Text(
-                        stringResource(R.string.no_results),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        results.forEach { book ->
-                            ListFormBookCard(
-                                book = book,
-                                iconRes = R.drawable.ic_add,
-                                iconDescription = stringResource(R.string.add_book_to_list, book.title),
-                                onClick = { onBookClick(book.isbn) },
-                                onIconClick = { addedIsbns = addedIsbns + book.isbn },
-                            )
+                when (results) {
+                    LoadState.Loading -> LoadingIndicator()
+                    LoadState.Failed -> LoadFailedMessage(stringResource(R.string.load_books_failed), onRetrySearchClick)
+                    is LoadState.Ready -> if (shownResults.isEmpty()) {
+                        Text(
+                            stringResource(R.string.no_results),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            shownResults.forEach { book ->
+                                ListFormBookCard(
+                                    book = book,
+                                    iconRes = R.drawable.ic_add,
+                                    iconDescription = stringResource(R.string.add_book_to_list, book.title),
+                                    onClick = { onBookClick(book.isbn) },
+                                    onIconClick = { addedBooks = addedBooks + book },
+                                )
+                            }
                         }
                     }
                 }
@@ -206,7 +230,7 @@ internal fun ListFormScreen(
                             iconRes = R.drawable.ic_close,
                             iconDescription = stringResource(R.string.remove_book_from_list, book.title),
                             onClick = { onBookClick(book.isbn) },
-                            onIconClick = { addedIsbns = addedIsbns - book.isbn },
+                            onIconClick = { addedBooks = addedBooks - book },
                         )
                     }
                 }
@@ -215,9 +239,9 @@ internal fun ListFormScreen(
             Spacer(Modifier.height(24.dp))
 
             Button(
-                onClick = { onSubmit(trimmedName) },
+                onClick = { onSubmit(trimmedName, description.trim(), addedBooks) },
                 // Spaces alone don't count as a name. Books are optional – they can be added later too.
-                enabled = trimmedName.isNotEmpty() && !nameTaken,
+                enabled = trimmedName.isNotEmpty() && !nameTaken && !saving,
                 shape = FieldShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -252,6 +276,28 @@ private fun ListFormBookCard(book: Book, iconRes: Int, iconDescription: String, 
 @Composable
 private fun CreateListScreenPreview() {
     BookWormsTheme {
-        CreateListScreen(onCreateClick = {}, onBookClick = {}, onBackClick = {})
+        CreateListScreen(
+            lists = emptyList(),
+            search = "lem",
+            onSearchChange = {},
+            results = LoadState.Ready(sampleBooks.map { it.copy(id = it.isbn) }),
+            onRetrySearchClick = {},
+            saving = false,
+            onCreateClick = { _, _, _ -> },
+            onBookClick = {},
+            onBackClick = {},
+        )
     }
 }
+
+// Keeps the picked books when the phone is turned: each book as a few texts in a row.
+private val BooksSaver = listSaver<List<Book>, String?>(
+    save = { books -> books.flatMap { listOf(it.isbn, it.title, it.author, it.year?.toString(), it.coverUrl, it.id) } },
+    restore = { saved ->
+        saved.chunked(6).map {
+            Book(isbn = it[0]!!, title = it[1]!!, author = it[2]!!, year = it[3]?.toIntOrNull(), coverUrl = it[4], id = it[5])
+        }
+    },
+)
+
+private const val MaxListDescriptionLength = 500

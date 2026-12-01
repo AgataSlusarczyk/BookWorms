@@ -22,6 +22,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
@@ -31,8 +32,6 @@ import com.bookworms.app.ui.theme.BookWormsTheme
 import com.bookworms.app.ui.theme.BrandBlue
 import com.bookworms.app.ui.theme.CardBorder
 import com.bookworms.app.ui.theme.PlaceholderGray
-import com.bookworms.app.ui.theme.StatusAmber
-import com.bookworms.app.ui.theme.StatusAmberBg
 import com.bookworms.app.ui.theme.StatusBlueBg
 import com.bookworms.app.ui.theme.StatusGreen
 import com.bookworms.app.ui.theme.StatusGreenBg
@@ -41,13 +40,13 @@ import com.bookworms.app.ui.theme.StatusGreenBg
 internal enum class ListStatus(@StringRes val label: Int, val color: Color, val background: Color) {
     Available(R.string.status_available, StatusGreen, StatusGreenBg),
     Borrowed(R.string.status_borrowed, BrandBlue, StatusBlueBg),
-    Reserved(R.string.status_reserved, StatusAmber, StatusAmberBg),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MyListsScreen(
     onNavigate: (String) -> Unit = {},
+    // Gets the list's id.
     onListClick: (String) -> Unit = {},
     onCreateListClick: () -> Unit = {},
     onBookClick: (isbn: String) -> Unit = {},
@@ -55,6 +54,8 @@ internal fun MyListsScreen(
     onSeeAllClick: (Shelf) -> Unit = {},
     // The books on each shelf, from the server.
     shelves: LoadState<Map<Shelf, List<ShelfBook>>> = LoadState.Ready(emptyMap()),
+    // The lists the user made, from the server.
+    customLists: LoadState<List<CustomList>> = LoadState.Ready(emptyList()),
     onRetryClick: () -> Unit = {},
 ) {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -119,7 +120,7 @@ internal fun MyListsScreen(
             }
 
             item { SectionHeader(stringResource(R.string.custom_lists), Modifier.padding(top = 4.dp)) }
-            item { CustomListsRow(onListClick = onListClick, onCreateListClick = onCreateListClick) }
+            item { CustomListsRow(customLists, onListClick = onListClick, onCreateListClick = onCreateListClick) }
 
             item { HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 4.dp)) }
 
@@ -136,12 +137,10 @@ private const val ShelfPreviewCount = 3
 @Composable
 private fun ListCard(content: @Composable ColumnScope.() -> Unit) = AppCard(content = content)
 
-// TODO: the user's own lists from the server. Empty until then – only "Create list" shows.
-internal val customLists: List<String> = emptyList()
-
 // Lists the user made themselves, side by side, with a "Create list" tile first.
+// While they load (or when they can't), only "Create list" shows – the shelves above already say what's wrong.
 @Composable
-private fun CustomListsRow(onListClick: (String) -> Unit, onCreateListClick: () -> Unit) {
+private fun CustomListsRow(lists: LoadState<List<CustomList>>, onListClick: (String) -> Unit, onCreateListClick: () -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             AppCard(onClick = onCreateListClick, modifier = Modifier.width(CustomListTileWidth)) {
@@ -157,16 +156,28 @@ private fun CustomListsRow(onListClick: (String) -> Unit, onCreateListClick: () 
                 }
             }
         }
-        items(customLists) { name ->
-            AppCard(onClick = { onListClick(name) }, modifier = Modifier.width(CustomListTileWidth)) {
-                Box(
-                    contentAlignment = Alignment.Center,
+        items((lists as? LoadState.Ready)?.data.orEmpty(), key = { it.id }) { list ->
+            AppCard(onClick = { onListClick(list.id) }, modifier = Modifier.width(CustomListTileWidth)) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(CustomListTileHeight)
                         .padding(8.dp),
                 ) {
-                    Text(name, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+                    Text(
+                        list.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        pluralStringResource(R.plurals.books_count, list.bookCount, list.bookCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -180,11 +191,11 @@ private val CustomListTileHeight = 80.dp
 internal fun ListBookCard(
     title: String,
     author: String,
-    // Whether the book can be borrowed now. null = not shown (the shelves don't check that yet).
+    // Whether the book can be borrowed now. null = no tag.
     status: ListStatus?,
     onClick: () -> Unit,
-    // A full heart for books on Favorites, an empty one for the rest.
-    isFavorite: Boolean = false,
+    // A full heart for books on Favorites, an empty one for the rest. null = no heart (not known).
+    isFavorite: Boolean? = false,
     extraBadge: String? = null,
     // When the book was put on the list; shown after the author, e.g. "Stanisław Lem · added 5 days ago".
     addedDaysAgo: Int? = null,
@@ -198,11 +209,13 @@ internal fun ListBookCard(
                 "$author · ${pluralStringResource(R.plurals.added_days_ago, addedDaysAgo, addedDaysAgo)}",
             coverUrl = coverUrl,
             trailing = {
-                Icon(
-                    painter = painterResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
-                    contentDescription = stringResource(R.string.content_desc_favorite),
-                    tint = MaterialTheme.colorScheme.error,
-                )
+                if (isFavorite != null) {
+                    Icon(
+                        painter = painterResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                        contentDescription = stringResource(R.string.content_desc_favorite),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             },
             // Only with a tag to show – an empty row would leave a gap under the author.
             chips = if (status == null && extraBadge == null) null else {

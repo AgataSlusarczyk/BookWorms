@@ -16,6 +16,8 @@ data class Book(
     val groupsAvailable: Int? = null,
     // Full address of the cover image, or null when there's none (and for the sample books).
     val coverUrl: String? = null,
+    // The book's id on the server, e.g. to put it on a list. null for the sample books.
+    val id: String? = null,
 )
 
 // "Stanisław Lem · 1961", or only the author when the year isn't known.

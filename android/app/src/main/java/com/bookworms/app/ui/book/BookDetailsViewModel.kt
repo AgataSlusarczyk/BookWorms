@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.bookworms.app.data.BookRepository
 import com.bookworms.app.data.CannotAnswerException
 import com.bookworms.app.data.CopyChangedException
+import com.bookworms.app.data.ListsRepository
 import com.bookworms.app.data.LoadState
 import com.bookworms.app.data.LoansRepository
 import com.bookworms.app.data.MyBooksRepository
@@ -15,6 +16,7 @@ import com.bookworms.app.data.load
 import com.bookworms.app.data.loadOrSaved
 import com.bookworms.app.data.withCopies
 import com.bookworms.app.data.withReviews
+import com.bookworms.app.ui.lists.CustomList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,7 @@ class BookDetailsViewModel(
     private val loans: LoansRepository = LoansRepository(),
     private val myBooks: MyBooksRepository = MyBooksRepository(),
     private val shelf: ShelfRepository = ShelfRepository(),
+    private val listsRepository: ListsRepository = ListsRepository(),
 ) : ViewModel() {
 
     private val _book = MutableStateFlow<LoadState<BookDetails>>(LoadState.Loading)
@@ -55,6 +58,13 @@ class BookDetailsViewModel(
     private val _copyMessage = MutableStateFlow<CopyMessage?>(null)
     val copyMessage: StateFlow<CopyMessage?> = _copyMessage.asStateFlow()
 
+    // The user's own lists for "Add to list", each saying whether this book is on it. Loaded when the window opens.
+    private val _lists = MutableStateFlow<LoadState<List<CustomList>>>(LoadState.Loading)
+    internal val lists: StateFlow<LoadState<List<CustomList>>> = _lists.asStateFlow()
+
+    private var listChange: Job? = null
+
+    // After all the fields above: Kotlin sets them top to bottom, and refresh() needs them.
     init {
         refresh()
     }
@@ -103,6 +113,40 @@ class BookDetailsViewModel(
     fun setReadingStatus(status: ReadingStatus?) {
         val book = (_book.value as? LoadState.Ready)?.data ?: return
         changeShelf(change = { it.copy(readingStatus = status) }) { shelf.setStatus(book.id, status) }
+    }
+
+    // "Add to list" opened: the lists as they are now, also when they changed on another screen.
+    fun loadLists() {
+        val book = (_book.value as? LoadState.Ready)?.data ?: return
+        _lists.value = LoadState.Loading
+        viewModelScope.launch { _lists.value = load { listsRepository.lists(bookId = book.id) } }
+    }
+
+    // A tick in "Add to list": the book goes on the list or comes off it. The tick changes right away
+    // and goes back if the server doesn't take it, like the heart.
+    internal fun toggleList(list: CustomList) {
+        val book = (_book.value as? LoadState.Ready)?.data ?: return
+        val add = !list.containsBook
+        setContains(list.id, add)
+        // Waits for the previous tick, so the server gets them in the same order.
+        val previous = listChange
+        listChange = viewModelScope.launch {
+            previous?.join()
+            try {
+                if (add) listsRepository.addBook(list.id, book.id) else listsRepository.removeBook(list.id, book.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("BookWorms", "Changing a list failed", e)
+                setContains(list.id, !add)
+                _shelfFailed.value = true
+            }
+        }
+    }
+
+    private fun setContains(listId: String, contains: Boolean) = _lists.update { state ->
+        if (state !is LoadState.Ready) return@update state
+        LoadState.Ready(state.data.map { if (it.id == listId) it.copy(containsBook = contains) else it })
     }
 
     fun shelfErrorShown() {
