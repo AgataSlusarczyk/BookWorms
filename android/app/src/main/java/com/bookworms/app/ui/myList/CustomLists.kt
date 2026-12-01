@@ -8,6 +8,7 @@ internal data class CustomList(
     val bookCount: Int,
     // Only in "Add to list" on Book details: whether that book is on this list.
     val containsBook: Boolean = false,
+    val visibleToFriends: Boolean = false,
 )
 
 // One list opened, with its books – the newest first.
@@ -16,6 +17,8 @@ internal data class ListDetails(
     val name: String,
     val description: String?,
     val books: List<ShelfBook>,
+    // Only on the user's own lists.
+    val visibleToFriends: Boolean = false,
 )
 
 // The longest list name – the same as on the server.

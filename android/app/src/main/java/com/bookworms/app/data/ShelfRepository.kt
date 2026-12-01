@@ -1,13 +1,17 @@
 package com.bookworms.app.data
 
 import com.bookworms.app.data.network.ApiClient
+import com.bookworms.app.data.network.SetHiddenRequestDto
 import com.bookworms.app.data.network.SetReadingStatusRequestDto
+import com.bookworms.app.data.network.SetShelfVisibilityRequestDto
 import com.bookworms.app.data.network.ShelfApi
 import com.bookworms.app.data.network.ShelfStateDto
+import com.bookworms.app.data.network.ShelfVisibilityDto
 import com.bookworms.app.ui.book.ReadingStatus
 import com.bookworms.app.ui.lists.Shelf
 import com.bookworms.app.ui.lists.ShelfBook
 import com.bookworms.app.ui.lists.toListStatus
+import com.bookworms.app.ui.lists.toShelf
 import java.time.Instant
 
 // The heart and the reading status of one book.
@@ -34,6 +38,7 @@ class ShelfRepository(private val api: ShelfApi = ApiClient.shelf) {
                     isFavorite = dto.favorite,
                     // Only Want to read shows whether the book can be borrowed – on the others it's read or loved already.
                     availability = if (shelf == Shelf.WantToRead) dto.availability?.toListStatus() else null,
+                    hiddenFromFriends = dto.hiddenFromFriends,
                 )
             }
             if (dto.favorite) add(Shelf.Favorites, dto.favoritedAt)
@@ -51,7 +56,24 @@ class ShelfRepository(private val api: ShelfApi = ApiClient.shelf) {
 
     suspend fun setFavorite(bookId: String, favorite: Boolean): ShelfState =
         if (favorite) api.addFavorite(bookId).toShelfState() else api.removeFavorite(bookId).toShelfState()
+
+    // "Hide from friends" for one book.
+    suspend fun setHidden(bookId: String, hidden: Boolean) {
+        api.setHidden(bookId, SetHiddenRequestDto(hidden))
+    }
+
+    // The shelves the user shows to friends.
+    internal suspend fun visibleShelves(): Set<Shelf> = api.visibility().toShelves()
+
+    // Read can't be switched – friends always see it.
+    internal suspend fun setVisible(shelf: Shelf, visible: Boolean): Set<Shelf> {
+        val name = shelf.serverName ?: return visibleShelves()
+        return api.setVisibility(name, SetShelfVisibilityRequestDto(visible)).toShelves()
+    }
 }
+
+private fun ShelfVisibilityDto.toShelves() =
+    visibleToFriends.mapNotNull { it.toShelf() }.toSet()
 
 private fun ShelfStateDto.toShelfState() = ShelfState(status = status?.toReadingStatus(), favorite = favorite)
 

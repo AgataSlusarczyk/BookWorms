@@ -63,7 +63,7 @@ internal fun CreateListScreen(
     onRetrySearchClick: () -> Unit,
     // true while the list is being made – the button waits.
     saving: Boolean,
-    onCreateClick: (name: String, description: String, books: List<Book>) -> Unit,
+    onCreateClick: (name: String, description: String, visibleToFriends: Boolean, books: List<Book>) -> Unit,
     onBookClick: (isbn: String) -> Unit,
     onBackClick: () -> Unit,
 ) {
@@ -99,16 +99,19 @@ internal fun ListFormScreen(
     results: LoadState<List<Book>>,
     onRetrySearchClick: () -> Unit,
     saving: Boolean,
-    onSubmit: (name: String, description: String, books: List<Book>) -> Unit,
+    onSubmit: (name: String, description: String, visibleToFriends: Boolean, books: List<Book>) -> Unit,
     onBookClick: (isbn: String) -> Unit,
     onBackClick: () -> Unit,
     initialName: String = "",
     initialDescription: String = "",
+    // A new list is private: friends see it only once it's switched on.
+    initialVisibleToFriends: Boolean = false,
     initialBooks: List<Book> = emptyList(),
     belowButton: @Composable ColumnScope.() -> Unit = {},
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var description by rememberSaveable { mutableStateOf(initialDescription) }
+    var visibleToFriends by rememberSaveable { mutableStateOf(initialVisibleToFriends) }
     // Whole books, not only ISBNs: the search results change while typing, but the picked books stay.
     var addedBooks by rememberSaveable(stateSaver = BooksSaver) { mutableStateOf(initialBooks) }
 
@@ -177,6 +180,14 @@ internal fun ListFormScreen(
                 )
             }
 
+            Spacer(Modifier.height(8.dp))
+
+            VisibleToFriendsCard(
+                checked = visibleToFriends,
+                hint = stringResource(R.string.list_visible_hint),
+                onCheckedChange = { visibleToFriends = it },
+            )
+
             Spacer(Modifier.height(16.dp))
 
             LabeledField(label = stringResource(searchLabel)) {
@@ -239,7 +250,7 @@ internal fun ListFormScreen(
             Spacer(Modifier.height(24.dp))
 
             Button(
-                onClick = { onSubmit(trimmedName, description.trim(), addedBooks) },
+                onClick = { onSubmit(trimmedName, description.trim(), visibleToFriends, addedBooks) },
                 // Spaces alone don't count as a name. Books are optional – they can be added later too.
                 enabled = trimmedName.isNotEmpty() && !nameTaken && !saving,
                 shape = FieldShape,
@@ -283,7 +294,7 @@ private fun CreateListScreenPreview() {
             results = LoadState.Ready(sampleBooks.map { it.copy(id = it.isbn) }),
             onRetrySearchClick = {},
             saving = false,
-            onCreateClick = { _, _, _ -> },
+            onCreateClick = { _, _, _, _ -> },
             onBookClick = {},
             onBackClick = {},
         )

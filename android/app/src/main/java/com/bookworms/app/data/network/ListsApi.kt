@@ -10,7 +10,8 @@ import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
-// The lists the user makes themselves on My lists ("Your lists"). Only the user sees them.
+// The lists the user makes themselves on My lists ("Your lists"). Only the user sees them,
+// and their friends too once a list is "Visible to friends".
 // Favorites isn't here – it's the heart (ShelfApi).
 interface ListsApi {
 
@@ -43,6 +44,7 @@ interface ListsApi {
 data class ListRequestDto(
     val name: String,
     val description: String? = null,
+    val visibleToFriends: Boolean? = null,
 )
 
 @Serializable
@@ -51,6 +53,7 @@ data class ListSummaryDto(
     val name: String,
     val description: String? = null,
     val bookCount: Int = 0,
+    val visibleToFriends: Boolean = false,
     // Only when asked about one book.
     val containsBook: Boolean? = null,
 )
@@ -60,6 +63,7 @@ data class ListDetailsDto(
     val id: String,
     val name: String,
     val description: String? = null,
+    val visibleToFriends: Boolean = false,
     // Newest first.
     val books: List<ListBookDto> = emptyList(),
 )

@@ -36,7 +36,7 @@ internal fun EditListScreen(
     onRetrySearchClick: () -> Unit,
     // true while the changes are being saved – the buttons wait.
     saving: Boolean,
-    onSaveClick: (name: String, description: String, books: List<Book>) -> Unit,
+    onSaveClick: (name: String, description: String, visibleToFriends: Boolean, books: List<Book>) -> Unit,
     onDeleteClick: () -> Unit,
     onBookClick: (isbn: String) -> Unit,
     onBackClick: () -> Unit,
@@ -59,6 +59,7 @@ internal fun EditListScreen(
         onBackClick = onBackClick,
         initialName = list.name,
         initialDescription = list.description.orEmpty(),
+        initialVisibleToFriends = list.visibleToFriends,
         initialBooks = list.books.map { it.toBook() },
     ) {
         Spacer(Modifier.height(8.dp))
@@ -118,7 +119,7 @@ private fun EditListScreenPreview() {
             results = LoadState.Ready(emptyList()),
             onRetrySearchClick = {},
             saving = false,
-            onSaveClick = { _, _, _ -> },
+            onSaveClick = { _, _, _, _ -> },
             onDeleteClick = {},
             onBookClick = {},
             onBackClick = {},

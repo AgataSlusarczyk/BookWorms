@@ -9,12 +9,17 @@ import java.util.Locale
 
 // The built-in lists every user has, in the order of the tabs on My lists.
 // Favorites = the heart on Book details; the others come from the reading status there.
-enum class Shelf(@StringRes val label: Int) {
-    Favorites(R.string.tab_favorites),
-    WantToRead(R.string.tab_want_to_read),
-    Reading(R.string.tab_reading),
-    Read(R.string.tab_read),
+// serverName = the shelf on the server, for "Visible to friends". Read has none: friends always see it,
+// without the books hidden one by one.
+enum class Shelf(@StringRes val label: Int, internal val serverName: String?) {
+    Favorites(R.string.tab_favorites, "FAVORITES"),
+    WantToRead(R.string.tab_want_to_read, "TO_READ"),
+    Reading(R.string.tab_reading, "READING"),
+    Read(R.string.tab_read, null),
 }
+
+// The server's FAVORITES / TO_READ / READING. null for anything else.
+internal fun String.toShelf(): Shelf? = Shelf.entries.firstOrNull { it.serverName == this }
 
 // One book on a shelf or on one of the user's own lists.
 // addedAt = when it was put there (the heart tapped, the status picked, added to the list).
@@ -31,6 +36,8 @@ internal data class ShelfBook(
     // Whether someone in the user's groups can lend it. Only on Want to read and the user's own lists;
     // null there = nobody has it to lend.
     val availability: ListStatus? = null,
+    // "Hide from friends" – only known on the user's own Read shelf.
+    val hiddenFromFriends: Boolean = false,
 ) {
     // 0 for today.
     val addedDaysAgo: Int get() = Duration.between(addedAt, Instant.now()).toDays().toInt().coerceAtLeast(0)

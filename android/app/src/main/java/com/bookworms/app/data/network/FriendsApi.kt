@@ -38,6 +38,19 @@ data class FriendRequestDto(
     val requesterPhotoUrl: String? = null,
 )
 
+// A friend's Lists tab.
+@Serializable
+data class FriendListsDto(
+    val shelves: List<FriendShelfDto> = emptyList(),
+    val lists: List<ListSummaryDto> = emptyList(),
+)
+
+@Serializable
+data class FriendShelfDto(
+    val shelf: String,
+    val bookCount: Int = 0,
+)
+
 // By id, from search.
 @Serializable
 data class SendFriendRequestBody(
@@ -51,6 +64,21 @@ interface FriendsApi {
 
     @GET("friends/{friendId}/books")
     suspend fun getFriendBooks(@Path("friendId") friendId: String): List<FriendBookDto>
+
+    // Their read books, the newest first, without the ones they hid. The tags are for the user.
+    @GET("friends/{friendId}/read")
+    suspend fun getFriendRead(@Path("friendId") friendId: String): List<ListBookDto>
+
+    // The shelves and lists they show to friends.
+    @GET("friends/{friendId}/lists")
+    suspend fun getFriendLists(@Path("friendId") friendId: String): FriendListsDto
+
+    // shelf = FAVORITES, TO_READ or READING.
+    @GET("friends/{friendId}/shelves/{shelf}")
+    suspend fun getFriendShelf(@Path("friendId") friendId: String, @Path("shelf") shelf: String): List<ListBookDto>
+
+    @GET("friends/{friendId}/lists/{listId}")
+    suspend fun getFriendList(@Path("friendId") friendId: String, @Path("listId") listId: String): ListDetailsDto
 
     @GET("friends/requests")
     suspend fun getIncomingRequests(): List<FriendRequestDto>
