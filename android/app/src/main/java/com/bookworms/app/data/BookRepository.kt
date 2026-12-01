@@ -93,6 +93,7 @@ private fun BookSummaryDto.toBook(): Book? = isbn?.let {
         author = authors.orEmpty(),
         year = publishedYear,
         coverUrl = serverUrl(coverUrl),
+        id = id,
     )
 }
 

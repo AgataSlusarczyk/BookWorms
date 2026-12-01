@@ -30,14 +30,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
+import com.bookworms.app.data.LoadState
 import com.bookworms.app.ui.auth.FieldShape
 import com.bookworms.app.ui.auth.authFieldColors
 import com.bookworms.app.ui.browse.Book
-import com.bookworms.app.ui.browse.filterBooks
 import com.bookworms.app.ui.browse.sampleBooks
 import com.bookworms.app.ui.components.AppCard
 import com.bookworms.app.ui.components.AppTopBar
 import com.bookworms.app.ui.components.BookRow
+import com.bookworms.app.ui.components.LoadFailedMessage
+import com.bookworms.app.ui.components.LoadingIndicator
 import com.bookworms.app.ui.components.mistedBackground
 import com.bookworms.app.ui.theme.BookWormsTheme
 import com.bookworms.app.ui.theme.BrandBlue
@@ -45,21 +47,27 @@ import com.bookworms.app.ui.theme.CardBorder
 
 // Opened with "Add books" on a list. Pick books with "+", then add them all at once with the button at the bottom.
 @Composable
-fun AddBooksToListScreen(
+internal fun AddBooksToListScreen(
     listName: String,
-    // Books already on the list – they show "On list" instead of "+".
-    isbnsOnList: List<String>,
-    // Gets the ISBNs of the picked books.
-    onAddClick: (isbns: List<String>) -> Unit,
+    // Books already on the list (their ids on the server) – they show "On list" instead of "+".
+    booksOnList: Set<String>,
+    // The search, from the server (see BrowseViewModel). An empty one gives the newest books,
+    // so there's something to pick from right away.
+    search: String,
+    onSearchChange: (String) -> Unit,
+    results: LoadState<List<Book>>,
+    onRetrySearchClick: () -> Unit,
+    // true while the books are being added – the button waits.
+    saving: Boolean,
+    // Gets the ids of the picked books.
+    onAddClick: (bookIds: List<String>) -> Unit,
     onBookClick: (isbn: String) -> Unit,
     onBackClick: () -> Unit,
 ) {
-    var search by rememberSaveable { mutableStateOf("") }
-    var pickedIsbns by rememberSaveable { mutableStateOf(listOf<String>()) }
-
-    // TODO: search all books on the server, not only the sample ones.
-    // An empty search shows every book, so there's something to pick from right away.
-    val results = filterBooks(sampleBooks, search)
+    // Ids, so a picked book stays picked when it's no longer in the results.
+    var pickedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    // Only books the server knows can go on a list.
+    val books = (results as? LoadState.Ready)?.data.orEmpty().filter { it.id != null }
 
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -71,8 +79,8 @@ fun AddBooksToListScreen(
         topBar = { AppTopBar(title = stringResource(R.string.add_books_to_list_title, listName), onBackClick = onBackClick) },
         bottomBar = {
             Button(
-                onClick = { onAddClick(pickedIsbns) },
-                enabled = pickedIsbns.isNotEmpty(),
+                onClick = { onAddClick(pickedIds) },
+                enabled = pickedIds.isNotEmpty() && !saving,
                 shape = FieldShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -80,8 +88,8 @@ fun AddBooksToListScreen(
                     .height(48.dp),
             ) {
                 Text(
-                    if (pickedIsbns.isEmpty()) stringResource(R.string.add_books)
-                    else pluralStringResource(R.plurals.add_x_books, pickedIsbns.size, pickedIsbns.size)
+                    if (pickedIds.isEmpty()) stringResource(R.string.add_books)
+                    else pluralStringResource(R.plurals.add_x_books, pickedIds.size, pickedIds.size)
                 )
             }
         },
@@ -93,7 +101,7 @@ fun AddBooksToListScreen(
         ) {
             OutlinedTextField(
                 value = search,
-                onValueChange = { search = it },
+                onValueChange = onSearchChange,
                 singleLine = true,
                 shape = FieldShape,
                 colors = authFieldColors(),
@@ -104,28 +112,33 @@ fun AddBooksToListScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 16.dp),
             )
 
-            if (results.isEmpty()) {
-                Text(
-                    stringResource(R.string.no_results),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
-                )
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(results, key = { it.isbn }) { book ->
-                        PickBookCard(
-                            book = book,
-                            isOnList = book.isbn in isbnsOnList,
-                            isPicked = book.isbn in pickedIsbns,
-                            onClick = { onBookClick(book.isbn) },
-                            onPickClick = {
-                                pickedIsbns = if (book.isbn in pickedIsbns) pickedIsbns - book.isbn else pickedIsbns + book.isbn
-                            },
-                        )
+            when (results) {
+                LoadState.Loading -> Column(Modifier.padding(16.dp)) { LoadingIndicator() }
+                LoadState.Failed -> Column(Modifier.padding(16.dp)) {
+                    LoadFailedMessage(stringResource(R.string.load_books_failed), onRetrySearchClick)
+                }
+                is LoadState.Ready -> if (books.isEmpty()) {
+                    Text(
+                        stringResource(R.string.no_results),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(books, key = { it.isbn }) { book ->
+                            val id = book.id!!
+                            PickBookCard(
+                                book = book,
+                                isOnList = id in booksOnList,
+                                isPicked = id in pickedIds,
+                                onClick = { onBookClick(book.isbn) },
+                                onPickClick = { pickedIds = if (id in pickedIds) pickedIds - id else pickedIds + id },
+                            )
+                        }
                     }
                 }
             }
@@ -172,7 +185,12 @@ private fun AddBooksToListScreenPreview() {
     BookWormsTheme {
         AddBooksToListScreen(
             listName = "Sci-fi",
-            isbnsOnList = listBooks.map { it.book.isbn },
+            booksOnList = setOf(sampleBooks.first().isbn),
+            search = "",
+            onSearchChange = {},
+            results = LoadState.Ready(sampleBooks.map { it.copy(id = it.isbn) }),
+            onRetrySearchClick = {},
+            saving = false,
             onAddClick = {},
             onBookClick = {},
             onBackClick = {},

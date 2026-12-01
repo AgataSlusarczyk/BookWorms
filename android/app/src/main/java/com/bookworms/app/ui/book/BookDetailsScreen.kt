@@ -62,6 +62,10 @@ import kotlin.math.roundToInt
 import com.bookworms.app.R
 import com.bookworms.app.ui.auth.FieldShape
 import com.bookworms.app.ui.components.ProfilePhoto
+import com.bookworms.app.data.LoadState
+import com.bookworms.app.ui.components.LoadFailedMessage
+import com.bookworms.app.ui.components.LoadingIndicator
+import com.bookworms.app.ui.lists.CustomList
 import com.bookworms.app.ui.components.BookCover
 import com.bookworms.app.ui.components.Pill
 import com.bookworms.app.ui.components.OfflineBanner
@@ -73,7 +77,7 @@ import com.bookworms.app.ui.theme.FavoriteRed
 import com.bookworms.app.ui.theme.PlaceholderGray
 
 @Composable
-fun BookDetailsScreen(
+internal fun BookDetailsScreen(
     book: BookDetails,
     onFavoriteClick: () -> Unit,
     // null = the user took the status back by tapping the one already picked.
@@ -84,8 +88,11 @@ fun BookDetailsScreen(
     onCancelRequest: (BookCopy) -> Unit,
     onJoinQueue: (BookCopy) -> Unit,
     onLeaveQueue: (BookCopy) -> Unit,
-    // The user's own lists, for "Add to list" in the ⋮ menu.
-    customLists: List<String>,
+    // The user's own lists, for "Add to list" in the ⋮ menu – each says whether this book is on it.
+    lists: LoadState<List<CustomList>>,
+    // "Add to list" opened: the lists are loaded then.
+    onOpenLists: () -> Unit,
+    onToggleList: (CustomList) -> Unit,
     onShareClick: () -> Unit,
     onOwnBookClick: () -> Unit,
     // groupName is null for a public comment.
@@ -115,8 +122,6 @@ fun BookDetailsScreen(
     var copyAction by rememberSaveable { mutableStateOf<CopyAction?>(null) }
     var copyId by rememberSaveable { mutableStateOf("") }
     var showListsDialog by rememberSaveable { mutableStateOf(false) }
-    // TODO: the lists this book is on, from the server.
-    var checkedLists by rememberSaveable(book.isbn) { mutableStateOf(listOf<String>()) }
 
     val dialogCopy = book.copies.find { it.id == copyId }
     val action = copyAction
@@ -168,9 +173,9 @@ fun BookDetailsScreen(
 
     if (showListsDialog) {
         AddToListDialog(
-            lists = customLists,
-            checked = checkedLists,
-            onToggle = { name -> checkedLists = if (name in checkedLists) checkedLists - name else checkedLists + name },
+            lists = lists,
+            onToggle = onToggleList,
+            onRetryClick = onOpenLists,
             onDismiss = { showListsDialog = false },
         )
     }
@@ -189,7 +194,10 @@ fun BookDetailsScreen(
             showUserActions = !isGuest && !offline,
             onBackClick = onBackClick,
             onFavoriteClick = onFavoriteClick,
-            onAddToListClick = { showListsDialog = true },
+            onAddToListClick = {
+                onOpenLists()
+                showListsDialog = true
+            },
             onShareClick = onShareClick,
             onOwnBookClick = onOwnBookClick,
             showAdminActions = isAdmin && !isGuest && !offline,
@@ -814,30 +822,35 @@ private fun CopyActionDialog(
 // "Add to list" from the ⋮ menu: the user's lists with a check box each. Changes count right away.
 @Composable
 private fun AddToListDialog(
-    lists: List<String>,
-    checked: List<String>,
-    onToggle: (String) -> Unit,
+    lists: LoadState<List<CustomList>>,
+    onToggle: (CustomList) -> Unit,
+    onRetryClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_to_list)) },
         text = {
-            if (lists.isEmpty()) {
-                Text(stringResource(R.string.no_lists_yet))
-            } else {
-                Column {
-                    lists.forEach { name ->
-                        // The whole row is tappable, not only the small box.
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggle(name) },
-                        ) {
-                            Checkbox(checked = name in checked, onCheckedChange = { onToggle(name) })
-                            Spacer(Modifier.width(8.dp))
-                            Text(name, style = MaterialTheme.typography.bodyLarge)
+            when (lists) {
+                LoadState.Loading -> LoadingIndicator()
+                LoadState.Failed -> LoadFailedMessage(stringResource(R.string.load_lists_failed), onRetryClick)
+                is LoadState.Ready -> if (lists.data.isEmpty()) {
+                    Text(stringResource(R.string.no_lists_yet))
+                } else {
+                    // Many lists scroll inside the window.
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        lists.data.forEach { list ->
+                            // The whole row is tappable, not only the small box.
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggle(list) },
+                            ) {
+                                Checkbox(checked = list.containsBook, onCheckedChange = { onToggle(list) })
+                                Spacer(Modifier.width(8.dp))
+                                Text(list.name, style = MaterialTheme.typography.bodyLarge)
+                            }
                         }
                     }
                 }
@@ -951,7 +964,9 @@ private fun BookDetailsScreenPreview() {
             onCancelRequest = {},
             onJoinQueue = {},
             onLeaveQueue = {},
-            customLists = listOf("Sci-fi", "Holiday reads"),
+            lists = LoadState.Ready(listOf(CustomList("1", "Sci-fi", null, 3, containsBook = true), CustomList("2", "Holiday reads", null, 1))),
+            onOpenLists = {},
+            onToggleList = {},
             onShareClick = {},
             onOwnBookClick = {},
             onAddCommentClick = {},

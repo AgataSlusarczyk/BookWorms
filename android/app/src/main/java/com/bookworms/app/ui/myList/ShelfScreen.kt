@@ -2,6 +2,7 @@ package com.bookworms.app.ui.lists
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -52,7 +54,11 @@ internal fun ShelfScreen(
     onRetryClick: () -> Unit = {},
 ) {
     var sort by rememberSaveable { mutableStateOf(ShelfSort.RecentlyAdded) }
+    var availableOnly by rememberSaveable { mutableStateOf(false) }
+    // Only Want to read says whether a book can be borrowed, so only there it can be filtered by that.
+    val canFilter = shelf == Shelf.WantToRead
     val books = sort.apply((shelves as? LoadState.Ready)?.data?.get(shelf).orEmpty())
+        .onlyAvailable(canFilter && availableOnly)
 
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -73,11 +79,19 @@ internal fun ShelfScreen(
                     LoadFailedMessage(stringResource(R.string.load_shelves_failed), onRetryClick = onRetryClick)
                 }
                 is LoadState.Ready -> {
-                    item { ShelfHeader(bookCount = books.size, sort = sort, onSortChange = { sort = it }) }
+                    item {
+                        BooksHeader(
+                            bookCount = books.size,
+                            sort = sort,
+                            onSortChange = { sort = it },
+                            availableOnly = if (canFilter) availableOnly else null,
+                            onAvailableOnlyChange = { availableOnly = it },
+                        )
+                    }
                     if (books.isEmpty()) {
                         item {
                             Text(
-                                stringResource(R.string.shelf_empty),
+                                stringResource(if (canFilter && availableOnly) R.string.none_available_now else R.string.shelf_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -92,14 +106,15 @@ internal fun ShelfScreen(
     }
 }
 
-// A book on a shelf – used both on My lists and here.
-// TODO: whether the book can be borrowed in the user's groups (Available / Borrowed) – not shown yet.
+// A book on a shelf or on one of the user's own lists – used on My lists, here and on the list's page.
+// A borrowed one also says "notify me": on its page the user can wait for it.
 @Composable
 internal fun ShelfBookCard(book: ShelfBook, onClick: () -> Unit) {
     ListBookCard(
         title = book.title,
         author = book.author,
-        status = null,
+        status = book.availability,
+        extraBadge = if (book.availability == ListStatus.Borrowed) stringResource(R.string.badge_notify_me) else null,
         onClick = onClick,
         isFavorite = book.isFavorite,
         addedDaysAgo = book.addedDaysAgo,
@@ -108,8 +123,29 @@ internal fun ShelfBookCard(book: ShelfBook, onClick: () -> Unit) {
 }
 
 // "5 books" on the left, and the order on the right ("Recently added ▾"), which opens a menu.
+// Under them "Available now", which shows only the books that can be borrowed right away. null = not offered.
 @Composable
-private fun ShelfHeader(bookCount: Int, sort: ShelfSort, onSortChange: (ShelfSort) -> Unit) {
+internal fun BooksHeader(
+    bookCount: Int,
+    sort: ShelfSort,
+    onSortChange: (ShelfSort) -> Unit,
+    availableOnly: Boolean? = null,
+    onAvailableOnlyChange: (Boolean) -> Unit = {},
+) {
+    Column {
+        SortRow(bookCount, sort, onSortChange)
+        if (availableOnly != null) {
+            FilterChip(
+                selected = availableOnly,
+                onClick = { onAvailableOnlyChange(!availableOnly) },
+                label = { Text(stringResource(R.string.filter_available_now)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SortRow(bookCount: Int, sort: ShelfSort, onSortChange: (ShelfSort) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

@@ -46,6 +46,8 @@ data class ShelfBookDto(
     val statusChangedAt: String? = null,
     val favorite: Boolean = false,
     val favoritedAt: String? = null,
+    // AVAILABLE or BORROWED in the user's groups. null = nobody there has it to lend.
+    val availability: String? = null,
 )
 
 @Serializable

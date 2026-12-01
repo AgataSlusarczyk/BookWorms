@@ -13,6 +13,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -20,46 +24,55 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
-import com.bookworms.app.ui.browse.Book
+import com.bookworms.app.data.LoadState
 import com.bookworms.app.ui.components.AppTopBar
+import com.bookworms.app.ui.components.LoadFailedMessage
+import com.bookworms.app.ui.components.LoadingIndicator
 import com.bookworms.app.ui.components.mistedBackground
 import com.bookworms.app.ui.theme.BookWormsTheme
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
-// One book on a list, with what's happening to it right now.
-internal data class ListBook(val book: Book, val status: ListStatus)
-
-// TODO: the books on each list from the server. Empty until then.
-internal val listBooks: List<ListBook> = emptyList()
-
-// The books on one of the user's own lists, opened from "Custom lists" in My lists.
+// The books on one of the user's own lists, opened from "Your lists" in My lists.
 // The pencil at the top opens Edit list, the button at the bottom adds books.
 @Composable
-fun MyListDetailsScreen(
-    listName: String,
+internal fun MyListDetailsScreen(
+    list: LoadState<ListDetails>,
     onBookClick: (isbn: String) -> Unit,
     onEditClick: () -> Unit,
     onAddBooksClick: () -> Unit,
     onBackClick: () -> Unit,
+    onRetryClick: () -> Unit = {},
 ) {
+    var sort by rememberSaveable { mutableStateOf(ShelfSort.RecentlyAdded) }
+    var availableOnly by rememberSaveable { mutableStateOf(false) }
+    val details = (list as? LoadState.Ready)?.data
+    val books = sort.apply(details?.books.orEmpty()).onlyAvailable(availableOnly)
+
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
         modifier = Modifier.mistedBackground(),
         containerColor = Color.Transparent,
         topBar = {
-            AppTopBar(title = listName, onBackClick = onBackClick) {
-                IconButton(onClick = onEditClick) {
-                    Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.edit_list_title))
+            AppTopBar(title = details?.name.orEmpty(), onBackClick = onBackClick) {
+                // Only once the list is here – the form starts with its name and books.
+                if (details != null) {
+                    IconButton(onClick = onEditClick) {
+                        Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.edit_list_title))
+                    }
                 }
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAddBooksClick,
-                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                text = { Text(stringResource(R.string.add_books)) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
+            if (details != null) {
+                ExtendedFloatingActionButton(
+                    onClick = onAddBooksClick,
+                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                    text = { Text(stringResource(R.string.add_books)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -70,25 +83,53 @@ fun MyListDetailsScreen(
                 .padding(padding)
                 .fillMaxSize(),
         ) {
-            if (listBooks.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.list_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            when (list) {
+                LoadState.Loading -> item { LoadingIndicator() }
+                LoadState.Failed -> item {
+                    LoadFailedMessage(stringResource(R.string.load_list_failed), onRetryClick = onRetryClick)
+                }
+                is LoadState.Ready -> {
+                    list.data.description?.let { description ->
+                        item {
+                            Text(
+                                description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (list.data.books.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.list_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        item {
+                            BooksHeader(
+                                bookCount = books.size,
+                                sort = sort,
+                                onSortChange = { sort = it },
+                                availableOnly = availableOnly,
+                                onAvailableOnlyChange = { availableOnly = it },
+                            )
+                        }
+                        if (books.isEmpty()) {
+                            item {
+                                Text(
+                                    stringResource(R.string.none_available_now),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            items(listBooks, key = { it.book.isbn }) { (book, status) ->
-                ListBookCard(
-                    title = book.title,
-                    author = book.author,
-                    status = status,
-                    onClick = { onBookClick(book.isbn) },
-                    // Someone has it now, so the user can ask to hear when it's back.
-                    extraBadge = if (status == ListStatus.Borrowed) stringResource(R.string.badge_notify_me) else null,
-                    coverUrl = book.coverUrl,
-                )
+            items(books, key = { it.bookId }) { book ->
+                ShelfBookCard(book, onClick = { onBookClick(book.isbn) })
             }
         }
     }
@@ -97,7 +138,24 @@ fun MyListDetailsScreen(
 @Preview(device = "id:pixel_8")
 @Composable
 private fun MyListDetailsScreenPreview() {
+    val now = Instant.now()
     BookWormsTheme {
-        MyListDetailsScreen(listName = "Sci-fi", onBookClick = {}, onEditClick = {}, onAddBooksClick = {}, onBackClick = {})
+        MyListDetailsScreen(
+            list = LoadState.Ready(
+                ListDetails(
+                    id = "1",
+                    name = "Sci-fi",
+                    description = "Space and robots",
+                    books = listOf(
+                        ShelfBook("b1", "9788308049461", "Solaris", "Stanisław Lem", null, now, null, ListStatus.Available),
+                        ShelfBook("b2", "9788381884850", "Dune", "Frank Herbert", null, now.minus(3, ChronoUnit.DAYS), null, ListStatus.Borrowed),
+                    ),
+                ),
+            ),
+            onBookClick = {},
+            onEditClick = {},
+            onAddBooksClick = {},
+            onBackClick = {},
+        )
     }
 }

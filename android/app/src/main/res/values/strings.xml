@@ -283,7 +283,6 @@
     <string name="status_pending">Pending</string>
     <string name="status_available">Available</string>
     <string name="status_borrowed">Borrowed</string>
-    <string name="status_reserved">Reserved</string>
 
     <!-- Dates & Times -->
     <string name="date_today">Today</string>
@@ -340,6 +339,11 @@
     <string name="shelf_change_failed">Couldn\'t save it. Check your connection and try again.</string>
     <string name="shelf_empty">No books here yet.</string>
     <string name="list_empty">No books on this list yet. Tap Add books to put some here.</string>
+    <string name="load_list_failed">Couldn\'t load this list. Check your connection and try again.</string>
+    <string name="load_lists_failed">Couldn\'t load your lists. Check your connection and try again.</string>
+    <string name="error_list_books_failed">The list is made, but some books didn\'t get on it. Add them again from the list.</string>
+    <string name="filter_available_now">Available now</string>
+    <string name="none_available_now">None of these books can be borrowed right now.</string>
     <!-- %1$d = how many books are on the shelf -->
     <string name="see_all">See all · %1$d</string>
     <plurals name="added_days_ago">
