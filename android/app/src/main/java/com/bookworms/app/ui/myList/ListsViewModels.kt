@@ -89,8 +89,8 @@ internal class CreateListViewModel(private val repository: ListsRepository = Lis
 
     // The list is made first, then the picked books go on it. If a book doesn't make it, the list still opens –
     // it's there already – and the message says so; the book can be added again from the list.
-    fun create(name: String, description: String, books: List<Book>) = save {
-        val list = repository.create(name, description)
+    fun create(name: String, description: String, visibleToFriends: Boolean, books: List<Book>) = save {
+        val list = repository.create(name, description, visibleToFriends)
         val failed = addAll(list.id, books)
         if (failed) send(ListEvent.Failed(R.string.error_list_books_failed))
         send(ListEvent.Opened(list.id))
@@ -136,11 +136,11 @@ internal class ListViewModel(
         }
     }
 
-    // Edit list: the name and description, and the books after the user added and took off some.
-    fun update(name: String, description: String, books: List<Book>) = save {
+    // Edit list: the name, description and "Visible to friends", and the books after the user added and took off some.
+    fun update(name: String, description: String, visibleToFriends: Boolean, books: List<Book>) = save {
         val before = (_list.value as? LoadState.Ready)?.data?.books.orEmpty().map { it.bookId }.toSet()
         val after = books.mapNotNull { it.id }.toSet()
-        repository.update(listId, name, description)
+        repository.update(listId, name, description, visibleToFriends)
         for (id in before - after) repository.removeBook(listId, id)
         for (id in after - before) repository.addBook(listId, id)
         reload()

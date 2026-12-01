@@ -1,5 +1,6 @@
 package com.bookworms.app.ui.navigation
 
+import android.app.Application
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.material3.AlertDialog
@@ -51,6 +52,7 @@ import com.bookworms.app.ui.browse.BrowseScreen
 import com.bookworms.app.ui.browse.Book
 import com.bookworms.app.ui.browse.BrowseViewModel
 import com.bookworms.app.ui.components.LoadStateScreen
+import com.bookworms.app.ui.friends.FriendListViewModel
 import com.bookworms.app.ui.friends.FriendProfileScreen
 import com.bookworms.app.ui.friends.FriendsEvent
 import com.bookworms.app.ui.friends.FriendsScreen
@@ -159,12 +161,17 @@ private object Routes {
     const val MY_COPY = "my_copy/{copyId}"
     const val EDIT_OWN_BOOK = "edit_own_book/{copyId}"
     const val FRIEND_PROFILE = "friend_profile/{friendId}"
+    // A friend's shelf ({shelf} = e.g. "WantToRead") or list, opened from the Lists tab of their profile.
+    const val FRIEND_SHELF = "friend_shelf/{friendId}/{shelf}"
+    const val FRIEND_LIST = "friend_list/{friendId}/{listId}"
     // Only for a system admin (see CurrentUser.isAdmin). The server checks it again on every request.
     const val ADMIN = "admin"
     // Opened from Book details' ⋮ menu – edits the book under it, for everyone.
     const val ADMIN_EDIT_BOOK = "admin_edit_book"
 
     fun friendProfile(friendId: String) = "friend_profile/$friendId"
+    fun friendShelf(friendId: String, shelf: Shelf) = "friend_shelf/$friendId/${shelf.name}"
+    fun friendList(friendId: String, listId: String) = "friend_list/$friendId/$listId"
 
     fun addBookManual(isbn: String? = null) = if (isbn == null) "add_book_manual" else "add_book_manual?isbn=$isbn"
 
@@ -450,13 +457,21 @@ fun AppNavigation() {
             val shelf = Shelf.valueOf(backStackEntry.arguments?.getString("shelf") ?: Shelf.Favorites.name)
             val viewModel: ShelvesViewModel = viewModel()
             val shelves by viewModel.shelves.collectAsState()
+            val visibleShelves by viewModel.visibleShelves.collectAsState()
+            val context = LocalContext.current
             LaunchedEffect(Unit) { viewModel.refresh() }
+            LaunchedEffect(viewModel) {
+                viewModel.messages.collect { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+            }
             ShelfScreen(
                 shelf = shelf,
                 onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
                 onBackClick = { navController.popBackStack() },
                 shelves = shelves,
                 onRetryClick = viewModel::refresh,
+                visibleToFriends = visibleShelves?.let { shelf in it },
+                onVisibleChange = { visible -> viewModel.setVisible(shelf, visible) },
+                onHiddenClick = { book -> viewModel.setHidden(book, !book.hiddenFromFriends) },
             )
         }
 
@@ -912,12 +927,14 @@ fun AppNavigation() {
             val parentEntry = remember(entry) { navController.getBackStackEntry(Routes.FRIENDS) }
             val viewModel: FriendsViewModel = viewModel(parentEntry)
             val state by viewModel.overview.collectAsState()
+            val readState by viewModel.friendRead.collectAsState()
+            val listsState by viewModel.friendLists.collectAsState()
             val booksState by viewModel.friendBooks.collectAsState()
             val busy by viewModel.busy.collectAsState()
             val context = LocalContext.current
 
             LaunchedEffect(friendId) {
-                viewModel.loadFriendBooks(friendId)
+                viewModel.loadFriendProfile(friendId)
             }
 
             // Friends is under this screen and not listening now, so the messages are shown here.
@@ -947,15 +964,33 @@ fun AppNavigation() {
                 FriendProfileScreen(
                     friend = friend,
                     myGroups = data.myGroups,
+                    readState = readState,
+                    listsState = listsState,
                     booksState = booksState,
                     busy = busy,
+                    onRetryRead = { viewModel.loadFriendRead(friend.id) },
+                    onRetryLists = { viewModel.loadFriendLists(friend.id) },
                     onRetryBooks = { viewModel.loadFriendBooks(friend.id) },
                     onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
+                    onShelfClick = { shelf -> navController.navigate(Routes.friendShelf(friend.id, shelf)) },
+                    onListClick = { listId -> navController.navigate(Routes.friendList(friend.id, listId)) },
                     onInviteToGroup = { groupId -> viewModel.inviteToGroup(groupId, friend.id) },
                     onRemoveFriend = { viewModel.remove(friend.id) },
                     onBackClick = { navController.popBackStack() },
                 )
             }
+        }
+
+        composable(Routes.FRIEND_SHELF) { entry ->
+            val friendId = entry.arguments?.getString("friendId").orEmpty()
+            val shelf = Shelf.valueOf(entry.arguments?.getString("shelf") ?: Shelf.Favorites.name)
+            FriendListRoute(navController, friendId, shelf = shelf, listId = null, title = stringResource(shelf.label))
+        }
+
+        composable(Routes.FRIEND_LIST) { entry ->
+            val friendId = entry.arguments?.getString("friendId").orEmpty()
+            val listId = entry.arguments?.getString("listId").orEmpty()
+            FriendListRoute(navController, friendId, shelf = null, listId = listId, title = null)
         }
 
         composable(Routes.MY_BOOKS) { entry ->
@@ -1488,6 +1523,25 @@ private fun bookSearch(): BookSearch {
     val query by viewModel.query.collectAsState()
     val results by viewModel.results.collectAsState()
     return BookSearch(viewModel, query, results)
+}
+
+// A friend's shelf or list: the list page without the pencil and the "Add books" button.
+@Composable
+private fun FriendListRoute(navController: NavController, friendId: String, shelf: Shelf?, listId: String?, title: String?) {
+    val application = LocalContext.current.applicationContext as Application
+    val viewModel: FriendListViewModel = viewModel { FriendListViewModel(application, friendId, shelf, listId) }
+    val list by viewModel.list.collectAsState()
+    // Runs each time it shows up again, e.g. after a book's page was opened and closed.
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    MyListDetailsScreen(
+        list = list,
+        onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
+        onEditClick = null,
+        onAddBooksClick = null,
+        onBackClick = { navController.popBackStack() },
+        onRetryClick = viewModel::refresh,
+        title = title,
+    )
 }
 
 // How many of the newest members Invite shows.

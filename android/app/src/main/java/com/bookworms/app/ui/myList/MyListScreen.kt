@@ -201,6 +201,9 @@ internal fun ListBookCard(
     addedDaysAgo: Int? = null,
     // Full address of the cover. null = the gray box.
     coverUrl: String? = null,
+    // The eye on Read: whether friends can see the book. null = no eye.
+    hiddenFromFriends: Boolean? = null,
+    onHiddenClick: () -> Unit = {},
 ) {
     AppCard(onClick = onClick) {
         BookRow(
@@ -209,12 +212,25 @@ internal fun ListBookCard(
                 "$author · ${pluralStringResource(R.plurals.added_days_ago, addedDaysAgo, addedDaysAgo)}",
             coverUrl = coverUrl,
             trailing = {
-                if (isFavorite != null) {
-                    Icon(
-                        painter = painterResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
-                        contentDescription = stringResource(R.string.content_desc_favorite),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hiddenFromFriends != null) {
+                        IconButton(onClick = onHiddenClick) {
+                            Icon(
+                                painter = painterResource(if (hiddenFromFriends) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
+                                contentDescription = stringResource(
+                                    if (hiddenFromFriends) R.string.show_to_friends else R.string.hide_from_friends,
+                                ),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (isFavorite != null) {
+                        Icon(
+                            painter = painterResource(if (isFavorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+                            contentDescription = stringResource(R.string.content_desc_favorite),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             },
             // Only with a tag to show – an empty row would leave a gap under the author.

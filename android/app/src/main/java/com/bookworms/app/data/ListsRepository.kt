@@ -1,6 +1,7 @@
 package com.bookworms.app.data
 
 import com.bookworms.app.data.network.ApiClient
+import com.bookworms.app.data.network.ListBookDto
 import com.bookworms.app.data.network.ListDetailsDto
 import com.bookworms.app.data.network.ListRequestDto
 import com.bookworms.app.data.network.ListSummaryDto
@@ -24,11 +25,11 @@ class ListsRepository(private val api: ListsApi = ApiClient.lists) {
     internal suspend fun list(id: String): ListDetails = api.list(id).toListDetails()
 
     // Throws ListNameTakenException when another of the user's lists has this name.
-    internal suspend fun create(name: String, description: String): CustomList =
-        nameMayBeTaken { api.create(ListRequestDto(name, description)).toCustomList() }
+    internal suspend fun create(name: String, description: String, visibleToFriends: Boolean): CustomList =
+        nameMayBeTaken { api.create(ListRequestDto(name, description, visibleToFriends)).toCustomList() }
 
-    internal suspend fun update(id: String, name: String, description: String): CustomList =
-        nameMayBeTaken { api.update(id, ListRequestDto(name, description)).toCustomList() }
+    internal suspend fun update(id: String, name: String, description: String, visibleToFriends: Boolean): CustomList =
+        nameMayBeTaken { api.update(id, ListRequestDto(name, description, visibleToFriends)).toCustomList() }
 
     suspend fun delete(id: String) = api.delete(id).orThrow()
 
@@ -51,30 +52,34 @@ private fun Response<Unit>.orThrow() {
     if (!isSuccessful) throw HttpException(this)
 }
 
-private fun ListSummaryDto.toCustomList() = CustomList(
+internal fun ListSummaryDto.toCustomList() = CustomList(
     id = id,
     name = name,
     description = description,
     bookCount = bookCount,
     containsBook = containsBook == true,
+    visibleToFriends = visibleToFriends,
 )
 
-private fun ListDetailsDto.toListDetails() = ListDetails(
+internal fun ListDetailsDto.toListDetails() = ListDetails(
     id = id,
     name = name,
     description = description,
-    // The app opens a book by its ISBN, so a book without one is left out.
-    books = books.mapNotNull { dto ->
-        val isbn = dto.book.isbn ?: return@mapNotNull null
-        ShelfBook(
-            bookId = dto.book.id,
-            isbn = isbn,
-            title = dto.book.title,
-            author = dto.book.authors.orEmpty(),
-            coverUrl = serverUrl(dto.book.coverUrl),
-            addedAt = dto.addedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now(),
-            isFavorite = null,
-            availability = dto.availability?.toListStatus(),
-        )
-    },
+    books = books.toShelfBooks(),
+    visibleToFriends = visibleToFriends,
 )
+
+// The app opens a book by its ISBN, so a book without one is left out.
+internal fun List<ListBookDto>.toShelfBooks(): List<ShelfBook> = mapNotNull { dto ->
+    val isbn = dto.book.isbn ?: return@mapNotNull null
+    ShelfBook(
+        bookId = dto.book.id,
+        isbn = isbn,
+        title = dto.book.title,
+        author = dto.book.authors.orEmpty(),
+        coverUrl = serverUrl(dto.book.coverUrl),
+        addedAt = dto.addedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now(),
+        isFavorite = null,
+        availability = dto.availability?.toListStatus(),
+    )
+}

@@ -9,9 +9,12 @@ import com.bookworms.app.R
 import com.bookworms.app.data.AlreadyInvitedException
 import com.bookworms.app.data.Friend
 import com.bookworms.app.data.FriendBook
+import com.bookworms.app.data.FriendLists
 import com.bookworms.app.data.FriendsOverview
 import com.bookworms.app.data.FriendsRepository
 import com.bookworms.app.data.LoadState
+import com.bookworms.app.data.load
+import com.bookworms.app.ui.lists.ShelfBook
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -40,6 +43,14 @@ internal class FriendsViewModel(
 
     private val _friendBooks = MutableStateFlow<LoadState<List<FriendBook>>>(LoadState.Loading)
     val friendBooks: StateFlow<LoadState<List<FriendBook>>> = _friendBooks.asStateFlow()
+
+    // The opened friend's Read tab: their read books, without the ones they hid.
+    private val _friendRead = MutableStateFlow<LoadState<List<ShelfBook>>>(LoadState.Loading)
+    internal val friendRead: StateFlow<LoadState<List<ShelfBook>>> = _friendRead.asStateFlow()
+
+    // The opened friend's Lists tab: the shelves and lists they show to friends.
+    private val _friendLists = MutableStateFlow<LoadState<FriendLists>>(LoadState.Loading)
+    internal val friendLists: StateFlow<LoadState<FriendLists>> = _friendLists.asStateFlow()
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -72,6 +83,23 @@ internal class FriendsViewModel(
                 _overview.value = if (cached != null) LoadState.Ready(cached) else LoadState.Failed
             }
         }
+    }
+
+    // All three tabs of a friend's profile, at the same time.
+    fun loadFriendProfile(friendId: String) {
+        loadFriendRead(friendId)
+        loadFriendLists(friendId)
+        loadFriendBooks(friendId)
+    }
+
+    fun loadFriendRead(friendId: String) {
+        _friendRead.value = LoadState.Loading
+        viewModelScope.launch { _friendRead.value = load { repository.getFriendRead(friendId) } }
+    }
+
+    fun loadFriendLists(friendId: String) {
+        _friendLists.value = LoadState.Loading
+        viewModelScope.launch { _friendLists.value = load { repository.getFriendLists(friendId) } }
     }
 
     fun loadFriendBooks(friendId: String) {
