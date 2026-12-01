@@ -16,6 +16,9 @@ data class ListRequest(
 
 	@field:Size(max = 500)
 	val description: String? = null,
+
+	// "Visible to friends". null = off for a new list, and unchanged in Edit list.
+	val visibleToFriends: Boolean? = null,
 )
 
 // One of the user's own lists, for the tiles on My lists.
@@ -25,6 +28,7 @@ data class ListSummaryResponse(
 	val description: String?,
 	val bookCount: Int,
 	val createdAt: Instant,
+	val visibleToFriends: Boolean,
 	// Only when asked about one book (GET /me/lists?bookId=…): whether it's on this list. Otherwise null.
 	val containsBook: Boolean? = null,
 )
@@ -34,6 +38,7 @@ data class ListDetailsResponse(
 	val id: UUID,
 	val name: String,
 	val description: String?,
+	val visibleToFriends: Boolean,
 	val books: List<ListBookResponse>,
 )
 
