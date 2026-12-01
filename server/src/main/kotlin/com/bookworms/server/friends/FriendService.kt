@@ -37,9 +37,7 @@ class FriendService(
 	// is hidden from friends too, and a lost one isn't there. The owner's own description stays private.
 	@Transactional(readOnly = true)
 	fun listFriendBooks(userId: UUID, friendId: UUID): List<FriendBookResponse> {
-		friendshipRepository.findBetween(userId, friendId)
-			?.takeIf { it.status == FriendshipStatus.ACCEPTED }
-			?: throw ApiException(HttpStatus.NOT_FOUND, "FRIEND_NOT_FOUND", "This person isn't your friend")
+		friendshipRepository.requireFriends(userId, friendId)
 
 		val copies = copyRepository.findByOwnerIdAndDeletedAtIsNullOrderByCreatedAtDesc(friendId)
 			.filter { it.availability != Availability.LOST }
@@ -142,7 +140,7 @@ class FriendService(
 	fun removeFriend(userId: UUID, friendId: UUID) {
 		val friendship = friendshipRepository.findBetween(userId, friendId)
 			?.takeIf { it.status == FriendshipStatus.ACCEPTED }
-			?: throw ApiException(HttpStatus.NOT_FOUND, "FRIEND_NOT_FOUND", "This person isn't your friend")
+			?: throw FriendNotFoundException()
 		friendshipRepository.delete(friendship)
 	}
 

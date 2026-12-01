@@ -1,5 +1,7 @@
 package com.bookworms.server.friends.dto
 
+import com.bookworms.server.lists.dto.ListSummaryResponse
+import com.bookworms.server.shelves.SharedShelf
 import java.util.UUID
 
 // Who to send a friend request to. By id, from search, so nobody needs to know anyone's email.
@@ -33,4 +35,17 @@ data class FriendBookResponse(
 	val publishedYear: Short?,
 	// A path on the server, e.g. "/covers/<file>.jpg". null = no cover.
 	val coverUrl: String?,
+)
+
+// The friend profile's Lists tab: the shelves and custom lists the friend shows to friends.
+data class FriendListsResponse(
+	// In the order of My lists. The app shows each shelf's name in the user's language.
+	val shelves: List<FriendShelfResponse>,
+	// The newest first.
+	val lists: List<ListSummaryResponse>,
+)
+
+data class FriendShelfResponse(
+	val shelf: SharedShelf,
+	val bookCount: Int,
 )

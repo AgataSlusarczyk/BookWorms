@@ -29,6 +29,10 @@ class UserBookStatus(
 	var updatedAt: Instant = Instant.now()
 
 	var deletedAt: Instant? = null
+
+	// "Hide from friends": the book doesn't show up on the user's friend profile – not on Read,
+	// and not on a shelf they show to friends either. Stays when the status changes.
+	var hiddenFromFriends: Boolean = false
 }
 
 @Embeddable
@@ -41,4 +45,7 @@ interface UserBookStatusRepository : JpaRepository<UserBookStatus, UserBookId> {
 
 	// "Id_UserId" means id.userId – the user part of the key. Taken-back statuses are skipped.
 	fun findById_UserIdAndDeletedAtIsNull(userId: UUID): List<UserBookStatus>
+
+	// The user's books with one status, the newest change first – e.g. their read books for a friend.
+	fun findById_UserIdAndStatusAndDeletedAtIsNullOrderByUpdatedAtDesc(userId: UUID, status: ReadingStatus): List<UserBookStatus>
 }

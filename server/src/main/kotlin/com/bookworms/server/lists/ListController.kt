@@ -33,7 +33,7 @@ class ListController(
 	@PostMapping("/me/lists")
 	@ResponseStatus(HttpStatus.CREATED)
 	fun create(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody request: ListRequest): ListSummaryResponse =
-		listService.create(jwt.userId(), request.name, request.description)
+		listService.create(jwt.userId(), request)
 
 	@GetMapping("/me/lists/{listId}")
 	fun list(@AuthenticationPrincipal jwt: Jwt, @PathVariable listId: UUID): ListDetailsResponse =
@@ -45,7 +45,7 @@ class ListController(
 		@PathVariable listId: UUID,
 		@Valid @RequestBody request: ListRequest,
 	): ListSummaryResponse =
-		listService.update(jwt.userId(), listId, request.name, request.description)
+		listService.update(jwt.userId(), listId, request)
 
 	@PutMapping("/me/lists/{listId}/books/{bookId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
