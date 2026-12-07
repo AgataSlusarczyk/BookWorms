@@ -27,6 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
 import com.bookworms.app.data.LoadState
+import com.bookworms.app.data.ReadingYear
 import com.bookworms.app.ui.components.*
 import com.bookworms.app.ui.theme.BookWormsTheme
 import com.bookworms.app.ui.theme.BrandBlue
@@ -57,11 +58,14 @@ internal fun MyListsScreen(
     // The lists the user made, from the server.
     customLists: LoadState<List<CustomList>> = LoadState.Ready(emptyList()),
     onRetryClick: () -> Unit = {},
+    // This year's reading, from the statistics. null = not known (yet), so the card isn't shown.
+    readThisYear: ReadingYear? = null,
+    onStatsClick: () -> Unit = {},
 ) {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     val shelf = Shelf.entries[selectedTabIndex]
     val allBooks = (shelves as? LoadState.Ready)?.data?.get(shelf).orEmpty()
-    // Only the newest few here, so "Your lists" and the stats stay close. The rest is behind "See all".
+    // Only the newest few here, so "Your lists" and the stats card stay close. The rest is behind "See all".
     val previewBooks = ShelfSort.RecentlyAdded.apply(allBooks).take(ShelfPreviewCount)
 
     Scaffold(
@@ -124,9 +128,8 @@ internal fun MyListsScreen(
 
             item { HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 4.dp)) }
 
-            // Only once there's something to show – see readingYears and mostBorrowed.
-            if (readingYears.isNotEmpty()) item { ReadingStatsCard() }
-            if (mostBorrowed.isNotEmpty()) item { MostBorrowedCard(onBookClick = onBookClick) }
+            // Shows up once the server has answered. A failure just leaves it out – the shelves matter more here.
+            if (readThisYear != null) item { ReadThisYearCard(readThisYear, onClick = onStatsClick) }
         }
     }
 }
@@ -135,7 +138,8 @@ private const val ShelfPreviewCount = 3
 
 // The cards on this screen use the shared white card with a thin border.
 @Composable
-private fun ListCard(content: @Composable ColumnScope.() -> Unit) = AppCard(content = content)
+private fun ListCard(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
+    AppCard(onClick = onClick, content = content)
 
 // Lists the user made themselves, side by side, with a "Create list" tile first.
 // While they load (or when they can't), only "Create list" shows – the shelves above already say what's wrong.
@@ -264,153 +268,24 @@ private fun RowScope.ListBookChips(status: ListStatus?, extraBadge: String?) {
     }
 }
 
-// How much the user read in one year: the total, and the books per month for the bars.
-private data class ReadingYear(val year: Int, val total: Int, val months: List<Pair<String, Int>>)
-
-// TODO: the user's reading history from the server. Newest year first.
-// The current year shows the last six months up to now; past years show July–December.
-// Empty until then, and the card is hidden.
-private val readingYears: List<ReadingYear> = emptyList()
-
+// A short line on My lists: how many books were read this year. The whole Statistics screen is one tap away.
 @Composable
-private fun ReadingStatsCard() {
-    // Which year is shown. Starts at the newest one.
-    var selectedYear by rememberSaveable { mutableIntStateOf(readingYears.first().year) }
-    val stats = readingYears.first { it.year == selectedYear }
-    // The month with the most books gets a full-height, dark bar; the others are measured against it.
-    val most = stats.months.maxOf { it.second }.coerceAtLeast(1)
-
-    ListCard {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    stringResource(R.string.stats_books_read_in),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                YearPicker(
-                    selected = selectedYear,
-                    years = readingYears.map { it.year },
-                    onSelect = { selectedYear = it },
-                )
-                Spacer(Modifier.weight(1f))
-                Text(stats.total.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Every bar gets an equal share of the width (weight 1), with 8dp gaps between them.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(80.dp),
-            ) {
-                stats.months.forEach { (_, books) ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            // A month with no books still gets a thin line, so the gap doesn't look like a bug.
-                            .fillMaxHeight((books.toFloat() / most).coerceAtLeast(0.04f))
-                            .background(
-                                if (books == most) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
-                            )
-                    )
-                }
-            }
-
-            HorizontalDivider(color = CardBorder)
-            Spacer(Modifier.height(8.dp))
-
-            // Same weights as the bars, so every label sits right under its bar.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                stats.months.forEach { (label, _) ->
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-    }
-}
-
-// The year in blue with a small arrow. Tapping it opens a list of years to pick from.
-@Composable
-private fun YearPicker(selected: Int, years: List<Int>, onSelect: (Int) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-
-    // Box, so the menu opens right under the year.
-    Box {
-        TextButton(
-            onClick = { expanded = true },
-            contentPadding = PaddingValues(start = 6.dp, end = 2.dp),
-        ) {
-            Text(selected.toString(), style = MaterialTheme.typography.titleMedium)
-            Icon(
-                painterResource(R.drawable.ic_expand_more),
-                contentDescription = stringResource(R.string.content_desc_pick_year),
-                modifier = Modifier.size(20.dp),
+private fun ReadThisYearCard(year: ReadingYear, onClick: () -> Unit) {
+    ListCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Icon(painterResource(R.drawable.ic_stats), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(16.dp))
+            Text(
+                stringResource(R.string.stats_read_in_year, year.year),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
             )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            years.forEach { year ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            year.toString(),
-                            fontWeight = if (year == selected) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    },
-                    onClick = {
-                        onSelect(year)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-// One of the user's books and how many times others borrowed it.
-private data class BorrowedBook(val isbn: String, val title: String, val count: Int)
-
-private val mostBorrowed: List<BorrowedBook> = emptyList()
-
-@Composable
-private fun MostBorrowedCard(onBookClick: (isbn: String) -> Unit) {
-    // TODO: from the server – the user's books others borrowed most. Empty until then, and the card is hidden.
-    val items = mostBorrowed
-
-    ListCard {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.stats_most_borrowed), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            items.forEachIndexed { index, (isbn, title, count) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // Rounded, so the gray flash on tap doesn't have square corners.
-                        .clip(ButtonShape)
-                        .clickable { onBookClick(isbn) }
-                        .padding(vertical = 4.dp),
-                ) {
-                    Text("${index + 1}. $title", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    Text(
-                        "$count×",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Text(year.total.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                contentDescription = stringResource(R.string.stats_title),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

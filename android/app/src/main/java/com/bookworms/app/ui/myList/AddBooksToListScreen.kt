@@ -51,7 +51,7 @@ internal fun AddBooksToListScreen(
     listName: String,
     // Books already on the list (their ids on the server) – they show "On list" instead of "+".
     booksOnList: Set<String>,
-    // The search, from the server (see BrowseViewModel). An empty one gives the newest books,
+    // The search, from the server (see BrowseViewModel). An empty one gives the books in the user's Library,
     // so there's something to pick from right away.
     search: String,
     onSearchChange: (String) -> Unit,
@@ -154,6 +154,7 @@ private fun PickBookCard(book: Book, isOnList: Boolean, isPicked: Boolean, onCli
         BookRow(
             title = book.title,
             subtitle = book.author,
+            coverUrl = book.coverUrl,
             trailing = {
                 if (isOnList) {
                     Text(

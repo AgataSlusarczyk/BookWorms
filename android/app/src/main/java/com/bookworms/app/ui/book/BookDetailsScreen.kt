@@ -343,7 +343,7 @@ private fun CommentsSection(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         comments.forEach { comment ->
-            // Public comments are ratings, which an admin can hide. Group discussions aren't on the server yet.
+            // Public comments are ratings, which an admin can hide. Hiding group comments isn't there yet.
             CommentCard(comment, onHideClick = onHideClick?.takeIf { discussion == null }?.let { { it(comment) } })
             // Replies are only in group discussions: a bit to the right, under the comment they answer.
             if (discussion != null) {

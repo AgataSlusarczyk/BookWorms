@@ -274,6 +274,7 @@ private fun ListFormBookCard(book: Book, iconRes: Int, iconDescription: String, 
         BookRow(
             title = book.title,
             subtitle = book.author,
+            coverUrl = book.coverUrl,
             trailing = {
                 IconButton(onClick = onIconClick) {
                     Icon(painterResource(iconRes), contentDescription = iconDescription, tint = MaterialTheme.colorScheme.primary)

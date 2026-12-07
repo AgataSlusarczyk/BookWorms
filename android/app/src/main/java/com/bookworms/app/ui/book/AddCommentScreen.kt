@@ -43,7 +43,7 @@ import com.bookworms.app.ui.auth.LabeledField
 import com.bookworms.app.ui.auth.authFieldColors
 import com.bookworms.app.ui.components.AppCard
 import com.bookworms.app.ui.components.AppTopBar
-import com.bookworms.app.ui.components.BookCoverPlaceholder
+import com.bookworms.app.ui.components.BookCover
 import com.bookworms.app.ui.components.mistedBackground
 import com.bookworms.app.ui.theme.BookWormsTheme
 
@@ -62,18 +62,34 @@ fun AddCommentScreen(
     onBackClick: () -> Unit,
     // Set when answering someone. A reply always stays in initialGroup, so there's nothing to pick.
     replyingTo: BookComment? = null,
+    // Full address of the book's cover, or null for the gray box.
+    coverUrl: String? = null,
+    // The user's own public comment, if they wrote one. Everyone has one public comment of a book,
+    // so it opens here for editing, and posting a public one changes it.
+    myComment: String? = null,
+    myCommentHasSpoilers: Boolean = false,
+    // true while the comment is being sent – the button waits.
+    saving: Boolean = false,
 ) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var hasSpoilers by rememberSaveable { mutableStateOf(false) }
-    var groupName by rememberSaveable { mutableStateOf(initialGroup) }
     val isReply = replyingTo != null
+    val editsMine = !isReply && initialGroup == null && myComment != null
+    var text by rememberSaveable { mutableStateOf(if (editsMine) myComment.orEmpty() else "") }
+    var hasSpoilers by rememberSaveable { mutableStateOf(editsMine && myCommentHasSpoilers) }
+    var groupName by rememberSaveable { mutableStateOf(initialGroup) }
+    // A public comment now would change the one the user already has.
+    val replacesMine = !isReply && groupName == null && myComment != null
 
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
         modifier = Modifier.mistedBackground(),
         containerColor = Color.Transparent,
         topBar = {
-            AppTopBar(title = stringResource(if (isReply) R.string.reply else R.string.add_comment_title), onBackClick = onBackClick)
+            val title = when {
+                isReply -> R.string.reply
+                editsMine -> R.string.edit_comment_title
+                else -> R.string.add_comment_title
+            }
+            AppTopBar(title = stringResource(title), onBackClick = onBackClick)
         },
     ) { padding ->
         Column(
@@ -87,7 +103,7 @@ fun AddCommentScreen(
         ) {
             // Which book the comment is about, so it's clear even after a long time typing.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BookCoverPlaceholder()
+                BookCover(coverUrl)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(bookTitle, style = MaterialTheme.typography.titleMedium)
@@ -163,7 +179,7 @@ fun AddCommentScreen(
             // Says who will read it, so nobody posts publicly by mistake.
             Text(
                 text = groupName?.let { stringResource(R.string.comment_visibility_group, it) }
-                    ?: stringResource(R.string.comment_visibility_public),
+                    ?: stringResource(if (replacesMine) R.string.comment_replaces_public else R.string.comment_visibility_public),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -194,16 +210,20 @@ fun AddCommentScreen(
             Spacer(Modifier.height(24.dp))
 
             Button(
-                // TODO: send the comment to the server first.
                 onClick = { onPostClick(text.trim(), hasSpoilers, groupName) },
                 // Spaces alone don't count as a comment.
-                enabled = text.isNotBlank(),
+                enabled = text.isNotBlank() && !saving,
                 shape = FieldShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
             ) {
-                Text(stringResource(if (isReply) R.string.post_reply else R.string.post_comment))
+                val label = when {
+                    isReply -> R.string.post_reply
+                    replacesMine -> R.string.save_comment
+                    else -> R.string.post_comment
+                }
+                Text(stringResource(label))
             }
         }
     }
