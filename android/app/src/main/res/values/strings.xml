@@ -112,7 +112,6 @@
     <!-- %1$s = names of the groups, e.g. "Czytelnia 23, Rodzina" -->
     <string name="available_now_in">Available now in %1$s</string>
     <string name="not_available_now">Borrowed in all your groups right now</string>
-    <string name="no_copies_in_group">Nobody in this group has it yet.</string>
     <string name="no_copies_yet">Nobody in your groups has this book yet.</string>
     <string name="no_other_copies_yet">Nobody else in your groups has it yet.</string>
     <plurals name="you_have_this_book">
@@ -168,6 +167,10 @@
 
     <!-- Add comment -->
     <string name="add_comment_title">Add comment</string>
+    <string name="edit_comment_title">Edit comment</string>
+    <string name="save_comment">Save comment</string>
+    <string name="comment_replaces_public">Everyone can see this. It replaces your earlier public comment.</string>
+    <string name="comment_post_failed">Couldn\'t post the comment. Try again.</string>
     <string name="your_comment_label">Your comment</string>
     <string name="comment_placeholder">What did you think of this book?</string>
     <string name="comment_visibility_public">Everyone can see this, even people without an account.</string>
@@ -353,7 +356,35 @@
     <!-- Followed by a year the user can pick, e.g. "You read in 2026 ▾" -->
     <string name="stats_books_read_in">You read in</string>
     <string name="content_desc_pick_year">Pick a year</string>
-    <string name="stats_most_borrowed">Most borrowed in group</string>
+    <string name="stats_most_borrowed">Your most borrowed books</string>
+    <string name="stats_title">Statistics</string>
+    <string name="stats_section_reading">Reading</string>
+    <string name="stats_section_lending">Lending</string>
+    <string name="stats_section_library">Library</string>
+    <string name="load_stats_failed">Couldn\'t load your statistics. Check your connection and try again.</string>
+    <!-- %1$s = a number like "1.5" -->
+    <string name="stats_average_per_month">%1$s a month on average</string>
+    <string name="stats_favorite_author">Favorite author</string>
+    <plurals name="stats_books">
+        <item quantity="one">%d book</item>
+        <item quantity="other">%d books</item>
+    </plurals>
+    <string name="stats_reading">Reading</string>
+    <string name="stats_to_read">To read</string>
+    <string name="stats_favorites">Favorites</string>
+    <string name="stats_lent_times">Lent to others</string>
+    <string name="stats_borrowed_times">Borrowed from others</string>
+    <string name="stats_lent_now">Your books lent out now</string>
+    <string name="stats_on_time">You give books back on time</string>
+    <string name="stats_lent_to">You lend to most</string>
+    <string name="stats_borrowed_from">You borrow from most</string>
+    <!-- %1$d = how many times, e.g. "3×" -->
+    <string name="stats_times">%1$d×</string>
+    <string name="stats_owned">Books you own</string>
+    <!-- %1$d of the user's %2$d books are read -->
+    <string name="stats_owned_read">%1$d of %2$d read</string>
+    <!-- On My lists, opens the Statistics screen. %1$d = the year -->
+    <string name="stats_read_in_year">Read in %1$d</string>
     <string name="role_admin">admin</string>
     <string name="role_member">member</string>
     

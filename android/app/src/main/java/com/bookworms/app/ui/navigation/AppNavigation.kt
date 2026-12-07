@@ -53,6 +53,8 @@ import com.bookworms.app.ui.browse.Book
 import com.bookworms.app.ui.browse.BrowseViewModel
 import com.bookworms.app.ui.components.LoadStateScreen
 import com.bookworms.app.ui.friends.FriendListViewModel
+import com.bookworms.app.ui.stats.StatsScreen
+import com.bookworms.app.ui.stats.StatsViewModel
 import com.bookworms.app.ui.friends.FriendProfileScreen
 import com.bookworms.app.ui.friends.FriendsEvent
 import com.bookworms.app.ui.friends.FriendsScreen
@@ -140,6 +142,7 @@ private object Routes {
     const val NOTIFICATIONS = "notifications"
     const val MY_BOOKS = "my_books"
     const val FRIENDS = "friends"
+    const val STATS = "stats"
     // isbn = a book from the app to fill the form in with (none = an empty form).
     const val ADD_BOOK_MANUAL = "add_book_manual?isbn={isbn}"
     const val CREATE_GROUP = "create_group"
@@ -432,10 +435,14 @@ fun AppNavigation() {
             val shelves by viewModel.shelves.collectAsState()
             val listsViewModel: CustomListsViewModel = viewModel()
             val customLists by listsViewModel.lists.collectAsState()
+            // Only for the "Read in 2026" card at the bottom.
+            val statsViewModel: StatsViewModel = viewModel()
+            val stats by statsViewModel.stats.collectAsState()
             // Runs each time My lists shows up again, e.g. after a heart was tapped on Book details.
             LaunchedEffect(Unit) {
                 viewModel.refresh()
                 listsViewModel.refresh()
+                statsViewModel.refresh()
             }
             MyListsScreen(
                 onNavigate = navigateBottomBar,
@@ -448,7 +455,24 @@ fun AppNavigation() {
                 onRetryClick = {
                     viewModel.refresh()
                     listsViewModel.refresh()
+                    statsViewModel.refresh()
                 },
+                // The newest year is this year.
+                readThisYear = (stats as? LoadState.Ready)?.data?.years?.firstOrNull(),
+                onStatsClick = { navController.navigate(Routes.STATS) },
+            )
+        }
+
+        composable(Routes.STATS) {
+            val viewModel: StatsViewModel = viewModel()
+            val stats by viewModel.stats.collectAsState()
+            // Runs each time the screen shows up again, e.g. after coming back from a book.
+            LaunchedEffect(Unit) { viewModel.refresh() }
+            StatsScreen(
+                state = stats,
+                onRetryClick = viewModel::refresh,
+                onBackClick = { navController.popBackStack() },
+                onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
             )
         }
 
@@ -489,6 +513,7 @@ fun AppNavigation() {
                 onNavigateToNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                 onNavigateToMyBooks = { navController.navigate(Routes.MY_BOOKS) },
                 onNavigateToFriends = { navController.navigate(Routes.FRIENDS) },
+                onNavigateToStats = { navController.navigate(Routes.STATS) },
                 photoUrl = user?.photoUrl,
                 onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
                 onChangePasswordClick = { navController.navigate(Routes.CHANGE_PASSWORD) },
@@ -1186,7 +1211,7 @@ fun AppNavigation() {
         ) { entry ->
             val isbn = entry.arguments?.getString("isbn").orEmpty()
             val isGuest = entry.arguments?.getBoolean("guest") ?: false
-            // Loads the book, its ratings and who has it from the server. Group discussions aren't there yet.
+            // Loads the book, its ratings, comments and who has it from the server.
             val viewModel = viewModel { BookDetailsViewModel(isbn) }
             val state by viewModel.book.collectAsState()
             val adminBusy by viewModel.adminBusy.collectAsState()
@@ -1277,9 +1302,21 @@ fun AppNavigation() {
             val isbn = entry.arguments?.getString("isbn").orEmpty()
             val group = entry.arguments?.getString("group")
             val replyTo = entry.arguments?.getString("replyTo")
-            // The same book as on Book details, for its title and author.
-            val viewModel = viewModel { BookDetailsViewModel(isbn) }
+            // The same ViewModel as Book details under it, so a posted comment shows up there right away.
+            val bookEntry = remember(entry) { navController.getBackStackEntry(Routes.BOOK_DETAILS) }
+            val viewModel = viewModel(viewModelStoreOwner = bookEntry) { BookDetailsViewModel(isbn) }
             val state by viewModel.book.collectAsState()
+            val saving by viewModel.commentSaving.collectAsState()
+            val context = LocalContext.current
+            LaunchedEffect(viewModel) {
+                viewModel.commentEvents.collect { posted ->
+                    if (posted) {
+                        navController.popBackStack()
+                    } else {
+                        Toast.makeText(context, R.string.comment_post_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
 
             LoadStateScreen(
                 state = state,
@@ -1292,10 +1329,15 @@ fun AppNavigation() {
                     bookAuthor = book.author,
                     groups = book.groupDiscussions.map { it.groupName },
                     initialGroup = group,
-                    // TODO: show the new comment in Book details once comments come from the server.
-                    onPostClick = { _, _, _ -> navController.popBackStack() },
+                    onPostClick = { text, hasSpoilers, groupName ->
+                        viewModel.postComment(text, hasSpoilers, groupName, replyTo)
+                    },
                     onBackClick = { navController.popBackStack() },
                     replyingTo = replyTo?.let { book.findGroupComment(it) },
+                    coverUrl = book.coverUrl,
+                    myComment = book.ratings.myComment,
+                    myCommentHasSpoilers = book.ratings.myCommentHasSpoilers,
+                    saving = saving,
                 )
             }
         }
@@ -1519,7 +1561,8 @@ private class BookSearch(val viewModel: BrowseViewModel, val query: String, val 
 
 @Composable
 private fun bookSearch(): BookSearch {
-    val viewModel: BrowseViewModel = viewModel()
+    // Before the user types anything: the books in their Library, the ones they most likely want on a list.
+    val viewModel: BrowseViewModel = viewModel { BrowseViewModel(libraryWhenEmpty = true) }
     val query by viewModel.query.collectAsState()
     val results by viewModel.results.collectAsState()
     return BookSearch(viewModel, query, results)

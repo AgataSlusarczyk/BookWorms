@@ -40,6 +40,7 @@ fun ProfileScreen(
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToMyBooks: () -> Unit = {},
     onNavigateToFriends: () -> Unit = {},
+    onNavigateToStats: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
     onChangePasswordClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
@@ -98,6 +99,13 @@ fun ProfileScreen(
                     title = stringResource(R.string.menu_my_books),
                     trailingText = booksCount?.toString(),
                     onClick = onNavigateToMyBooks,
+                )
+            }
+            item {
+                ProfileMenuItem(
+                    iconResId = R.drawable.ic_stats,
+                    title = stringResource(R.string.stats_title),
+                    onClick = onNavigateToStats,
                 )
             }
             item {

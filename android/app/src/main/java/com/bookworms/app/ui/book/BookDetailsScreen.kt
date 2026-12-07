@@ -343,7 +343,7 @@ private fun CommentsSection(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         comments.forEach { comment ->
-            // Public comments are ratings, which an admin can hide. Group discussions aren't on the server yet.
+            // Public comments are ratings, which an admin can hide. Hiding group comments isn't there yet.
             CommentCard(comment, onHideClick = onHideClick?.takeIf { discussion == null }?.let { { it(comment) } })
             // Replies are only in group discussions: a bit to the right, under the comment they answer.
             if (discussion != null) {
@@ -651,27 +651,19 @@ private fun CopiesSection(
             )
         }
 
-        if (copies.isEmpty()) {
-            Text(
-                text = stringResource(R.string.no_copies_in_group),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            // All copies of one group in one card, with thin lines between them – shorter than a card each.
-            OutlinedCard(
-                shape = FieldShape,
-                colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                copies.forEachIndexed { index, copy ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CopyRow(
-                        copy = copy,
-                        isBusy = copy.id == busyCopyId,
-                        onButtonClick = { onCopyButtonClick(copy) },
-                    )
-                }
+        // All copies of one group in one card, with thin lines between them – shorter than a card each.
+        OutlinedCard(
+            shape = FieldShape,
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            copies.forEachIndexed { index, copy ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                CopyRow(
+                    copy = copy,
+                    isBusy = copy.id == busyCopyId,
+                    onButtonClick = { onCopyButtonClick(copy) },
+                )
             }
         }
     }

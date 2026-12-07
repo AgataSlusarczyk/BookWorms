@@ -78,6 +78,14 @@ class BookDetailsViewModel(
     private val _adminEvents = Channel<AdminBookEvent>(Channel.BUFFERED)
     val adminEvents: Flow<AdminBookEvent> = _adminEvents.receiveAsFlow()
 
+    // true while Add comment sends the comment. The button waits until then.
+    private val _commentSaving = MutableStateFlow(false)
+    val commentSaving: StateFlow<Boolean> = _commentSaving.asStateFlow()
+
+    // true = the comment is on the server (Add comment closes), false = it didn't get there (it stays open).
+    private val _commentEvents = Channel<Boolean>(Channel.BUFFERED)
+    val commentEvents: Flow<Boolean> = _commentEvents.receiveAsFlow()
+
     // After all the fields above: Kotlin sets them top to bottom, and refresh() needs them.
     init {
         refresh()
@@ -125,6 +133,45 @@ class BookDetailsViewModel(
             }
             _adminBusy.value = false
             _adminEvents.send(event)
+        }
+    }
+
+    // From Add comment: groupName = null for the public comment (a new one, or the user's old one changed),
+    // otherwise a comment in that group, or a reply there (replyTo = the comment's id).
+    // Book details shows it as soon as the server has it.
+    fun postComment(text: String, hasSpoilers: Boolean, groupName: String?, replyTo: String?) {
+        val book = (_book.value as? LoadState.Ready)?.data ?: return
+        if (_commentSaving.value) return
+        _commentSaving.value = true
+        viewModelScope.launch {
+            val posted = try {
+                if (groupName == null) {
+                    val reviews = repository.comment(book.id, text, hasSpoilers)
+                    updateBook { it.withReviews(reviews) }
+                } else {
+                    val group = book.groupDiscussions.first { it.groupName == groupName }
+                    repository.groupComment(group.groupId, book.id, text, hasSpoilers, replyTo)
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("BookWorms", "Posting the comment failed", e)
+                false
+            }
+            // Already posted, so a failure here only means the new comment shows up after the next refresh.
+            if (posted && groupName != null) {
+                try {
+                    val discussions = repository.groupDiscussions(book.id)
+                    updateBook { it.copy(groupDiscussions = discussions) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("BookWorms", "Loading the group discussions failed", e)
+                }
+            }
+            _commentSaving.value = false
+            _commentEvents.send(posted)
         }
     }
 

@@ -45,6 +45,9 @@ data class BookRatings(
     val count: Int = 0,
     // The user's own stars (1–5), or null when they haven't rated it.
     val mine: Int? = null,
+    // The user's own public comment, so Add comment can open it for editing. null = none.
+    val myComment: String? = null,
+    val myCommentHasSpoilers: Boolean = false,
 )
 
 data class BookCopy(
@@ -95,12 +98,14 @@ data class BookComment(
 // What one group says about the book.
 data class GroupDiscussion(
     val groupName: String,
+    // The group's id on the server – comments are sent under it.
+    val groupId: String = "",
     val comments: List<BookComment>,
 )
 
-// Each of the user's groups with the copies in it. A group where nobody has the book gets an empty list.
+// The user's groups where someone has the book, with the copies in each. Groups where nobody has it are left out.
 fun BookDetails.copiesByGroup(): List<Pair<String, List<BookCopy>>> =
-    groups.map { group -> group to copies.filter { group in it.groups } }
+    groups.map { group -> group to copies.filter { group in it.groups } }.filter { (_, copies) -> copies.isNotEmpty() }
 
 // Names of the groups where at least one copy can be borrowed right now.
 fun BookDetails.groupsWithAvailableCopy(): List<String> =
