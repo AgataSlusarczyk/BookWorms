@@ -142,6 +142,57 @@ class ReviewFlowTest(
 	}
 
 	@Test
+	fun `a comment without stars shows up, but isn't a rating`() {
+		comment(agata, """{"content": "  Read it twice.  ", "hasSpoilers": true}""").andExpect {
+			status { isOk() }
+			jsonPath("$.average") { doesNotExist() }
+			jsonPath("$.count") { value(0) }
+			jsonPath("$.myRating") { doesNotExist() }
+			jsonPath("$.myComment") { value("Read it twice.") }
+			jsonPath("$.myCommentHasSpoilers") { value(true) }
+			jsonPath("$.reviews.length()") { value(1) }
+			jsonPath("$.reviews[0].rating") { doesNotExist() }
+			jsonPath("$.reviews[0].content") { value("Read it twice.") }
+		}
+	}
+
+	@Test
+	fun `writing the comment again changes it, and the stars stay`() {
+		rate(agata, """{"rating": 4}""")
+		comment(agata, """{"content": "Good."}""")
+		comment(agata, """{"content": "Very good."}""").andExpect {
+			jsonPath("$.myRating") { value(4) }
+			jsonPath("$.myComment") { value("Very good.") }
+			jsonPath("$.reviews.length()") { value(1) }
+		}
+		// Stars alone don't take the comment away.
+		rate(agata, """{"rating": 5}""").andExpect {
+			jsonPath("$.myRating") { value(5) }
+			jsonPath("$.myComment") { value("Very good.") }
+		}
+		assertEquals(1, reviewRepository.count())
+	}
+
+	@Test
+	fun `taking the stars back keeps the comment`() {
+		rate(agata, """{"rating": 4}""")
+		comment(agata, """{"content": "Good."}""")
+		mockMvc.delete("/books/$solaris/review") { bearer(agata) }.andExpect {
+			jsonPath("$.count") { value(0) }
+			jsonPath("$.myRating") { doesNotExist() }
+			jsonPath("$.myComment") { value("Good.") }
+			jsonPath("$.reviews.length()") { value(1) }
+		}
+	}
+
+	@Test
+	fun `an empty comment returns 400, and commenting needs logging in`() {
+		comment(agata, """{"content": "   "}""").andExpect { status { isBadRequest() } }
+		mockMvc.put("/books/$solaris/review/comment") { json("""{"content": "Hi"}""") }
+			.andExpect { status { isUnauthorized() } }
+	}
+
+	@Test
 	fun `stars outside 1-5 or a too long text return 400`() {
 		listOf(
 			"""{"rating": 0}""",
@@ -164,6 +215,12 @@ class ReviewFlowTest(
 			json("""{"rating": 5}""")
 		}.andExpect { status { isNotFound() } }
 	}
+
+	private fun comment(token: String, body: String) =
+		mockMvc.put("/books/$solaris/review/comment") {
+			bearer(token)
+			json(body)
+		}
 
 	private fun rate(token: String, body: String) =
 		mockMvc.put("/books/$solaris/review") {
