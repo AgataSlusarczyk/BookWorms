@@ -103,9 +103,9 @@ data class GroupDiscussion(
     val comments: List<BookComment>,
 )
 
-// Each of the user's groups with the copies in it. A group where nobody has the book gets an empty list.
+// The user's groups where someone has the book, with the copies in each. Groups where nobody has it are left out.
 fun BookDetails.copiesByGroup(): List<Pair<String, List<BookCopy>>> =
-    groups.map { group -> group to copies.filter { group in it.groups } }
+    groups.map { group -> group to copies.filter { group in it.groups } }.filter { (_, copies) -> copies.isNotEmpty() }
 
 // Names of the groups where at least one copy can be borrowed right now.
 fun BookDetails.groupsWithAvailableCopy(): List<String> =

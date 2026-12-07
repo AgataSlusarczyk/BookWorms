@@ -651,27 +651,19 @@ private fun CopiesSection(
             )
         }
 
-        if (copies.isEmpty()) {
-            Text(
-                text = stringResource(R.string.no_copies_in_group),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            // All copies of one group in one card, with thin lines between them – shorter than a card each.
-            OutlinedCard(
-                shape = FieldShape,
-                colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                copies.forEachIndexed { index, copy ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    CopyRow(
-                        copy = copy,
-                        isBusy = copy.id == busyCopyId,
-                        onButtonClick = { onCopyButtonClick(copy) },
-                    )
-                }
+        // All copies of one group in one card, with thin lines between them – shorter than a card each.
+        OutlinedCard(
+            shape = FieldShape,
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            copies.forEachIndexed { index, copy ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                CopyRow(
+                    copy = copy,
+                    isBusy = copy.id == busyCopyId,
+                    onButtonClick = { onCopyButtonClick(copy) },
+                )
             }
         }
     }

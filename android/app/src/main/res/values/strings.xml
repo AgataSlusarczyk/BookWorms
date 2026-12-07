@@ -112,7 +112,6 @@
     <!-- %1$s = names of the groups, e.g. "Czytelnia 23, Rodzina" -->
     <string name="available_now_in">Available now in %1$s</string>
     <string name="not_available_now">Borrowed in all your groups right now</string>
-    <string name="no_copies_in_group">Nobody in this group has it yet.</string>
     <string name="no_copies_yet">Nobody in your groups has this book yet.</string>
     <string name="no_other_copies_yet">Nobody else in your groups has it yet.</string>
     <plurals name="you_have_this_book">
