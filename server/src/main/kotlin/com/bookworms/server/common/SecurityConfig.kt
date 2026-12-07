@@ -37,6 +37,8 @@ class SecurityConfig {
 				it.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 				// Who in my groups has a book – only for group members, so it's checked before the public catalog below.
 				it.requestMatchers(HttpMethod.GET, "/books/*/copies").authenticated()
+				// What my groups say about a book – only for their members, too.
+				it.requestMatchers(HttpMethod.GET, "/books/*/group-comments").authenticated()
 				// The public catalog: people browse books before they have an account.
 				it.requestMatchers(HttpMethod.GET, "/books", "/books/**", "/covers/**").permitAll()
 				// Profile photos: image loaders on the phone don't send the token. The file names can't be guessed.

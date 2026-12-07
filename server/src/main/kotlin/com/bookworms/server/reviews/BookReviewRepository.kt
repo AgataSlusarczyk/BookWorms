@@ -11,9 +11,10 @@ interface BookReviewRepository : JpaRepository<BookReview, UUID> {
 	// The newest first. Older ones aren't sent – nobody scrolls that far.
 	fun findTop100ByBookIdAndIsHiddenFalseOrderByUpdatedAtDesc(bookId: UUID): List<BookReview>
 
-	fun countByBookIdAndIsHiddenFalse(bookId: UUID): Long
+	// Only the ones with stars – a comment alone isn't a rating.
+	fun countByBookIdAndIsHiddenFalseAndRatingIsNotNull(bookId: UUID): Long
 
-	// Stars × 2, like in the table. null when nobody rated the book.
+	// Stars × 2, like in the table. null when nobody rated the book. Comments without stars don't count.
 	@Query("select avg(r.rating) from BookReview r where r.bookId = :bookId and r.isHidden = false")
 	fun averageRating(bookId: UUID): Double?
 }

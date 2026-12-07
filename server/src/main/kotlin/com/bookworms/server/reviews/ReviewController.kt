@@ -2,6 +2,7 @@ package com.bookworms.server.reviews
 
 import com.bookworms.server.common.userId
 import com.bookworms.server.reviews.dto.BookReviewsResponse
+import com.bookworms.server.reviews.dto.CommentBookRequest
 import com.bookworms.server.reviews.dto.RateBookRequest
 import jakarta.validation.Valid
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
-// Ratings on Book details. Reading them works without logging in (GET /books/** is public, see SecurityConfig);
+// Ratings and public comments on Book details. Reading them works without logging in (GET /books/** is public, see SecurityConfig);
 // rating needs a token.
 @RestController
 class ReviewController(
@@ -38,4 +39,13 @@ class ReviewController(
 	@DeleteMapping("/books/{bookId}/review")
 	fun removeRating(@AuthenticationPrincipal jwt: Jwt, @PathVariable bookId: UUID): BookReviewsResponse =
 		reviewService.removeRating(bookId, jwt.userId())
+
+	// My public comment about the book. Sending it again changes the old one; the stars stay as they were.
+	@PutMapping("/books/{bookId}/review/comment")
+	fun comment(
+		@AuthenticationPrincipal jwt: Jwt,
+		@PathVariable bookId: UUID,
+		@Valid @RequestBody request: CommentBookRequest,
+	): BookReviewsResponse =
+		reviewService.comment(bookId, jwt.userId(), request)
 }
