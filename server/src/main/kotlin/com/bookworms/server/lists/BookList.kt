@@ -94,6 +94,8 @@ interface BookListItemRepository : JpaRepository<BookListItem, BookListItemId> {
 	// The books on several lists at once.
 	fun findById_ListIdIn(listIds: Collection<UUID>): List<BookListItem>
 
+	fun countById_ListId(listId: UUID): Long
+
 	// 0 for an empty list.
 	@Query("select coalesce(max(i.position), 0) from BookListItem i where i.id.listId = :listId")
 	fun lastPosition(listId: UUID): Int
