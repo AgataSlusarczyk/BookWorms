@@ -26,4 +26,12 @@ interface BorrowingRepository : JpaRepository<Borrowing, UUID> {
 	// "Lent": my books other people have.
 	@EntityGraph(attributePaths = ["copy", "copy.book"])
 	fun findByCopyOwnerIdAndStatusNotOrderByDueDateAsc(ownerId: UUID, status: BorrowingStatus): List<Borrowing>
+
+	// Every loan of my books, the given-back ones too – for the statistics.
+	@EntityGraph(attributePaths = ["copy", "copy.book"])
+	fun findByCopyOwnerId(ownerId: UUID): List<Borrowing>
+
+	// Every book I've borrowed, the given-back ones too.
+	@EntityGraph(attributePaths = ["copy"])
+	fun findByBorrowerId(borrowerId: UUID): List<Borrowing>
 }
