@@ -17,6 +17,10 @@ interface BorrowRequestRepository : JpaRepository<BorrowRequest, UUID> {
 	@EntityGraph(attributePaths = ["copy", "copy.book"])
 	fun findByRequesterIdAndStatusOrderByCreatedAtDesc(requesterId: UUID, status: RequestStatus): List<BorrowRequest>
 
+	// For Export data: everything I asked for, however it ended, the oldest first.
+	@EntityGraph(attributePaths = ["copy", "copy.book"])
+	fun findByRequesterIdOrderByCreatedAtAsc(requesterId: UUID): List<BorrowRequest>
+
 	// Requests for my books.
 	@EntityGraph(attributePaths = ["copy", "copy.book"])
 	fun findByCopyOwnerIdAndStatusOrderByCreatedAtDesc(ownerId: UUID, status: RequestStatus): List<BorrowRequest>

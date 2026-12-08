@@ -583,7 +583,33 @@
     <!-- Export data -->
     <string name="format_json">JSON</string>
     <string name="format_csv">CSV</string>
+    <string name="export_formats" translatable="false">JSON/CSV</string>
+    <string name="export_json_hint">All your data – for a backup or to move it to another app.</string>
+    <string name="export_csv_hint">Your books as a table – for Excel or Google Sheets.</string>
     <string name="action_download">Download</string>
+    <string name="export_saved">Your data is saved</string>
+    <string name="export_failed">Couldn\'t download your data. Check your connection and try again.</string>
+
+    <!-- Import data -->
+    <string name="menu_import_data">Import data</string>
+    <string name="import_hint">From a BookWorms JSON file</string>
+    <string name="import_in_progress">Importing…</string>
+    <string name="import_confirm_title">Import this file?</string>
+    <string name="import_confirm_text">Books, shelves, lists and ratings from the file are added to your account. Nothing you have now is removed or replaced with older data.</string>
+    <string name="import_action">Import</string>
+    <plurals name="import_done">
+        <item quantity="one">Imported %d new item.</item>
+        <item quantity="other">Imported %d new items.</item>
+    </plurals>
+    <string name="import_nothing_new">Nothing new – everything in this file is already in your account.</string>
+    <plurals name="import_skipped">
+        <item quantity="one">%d entry couldn\'t be read.</item>
+        <item quantity="other">%d entries couldn\'t be read.</item>
+    </plurals>
+    <string name="import_invalid_file">This isn\'t a file from BookWorms\' Export data (JSON).</string>
+    <string name="import_newer_app">This file is from a newer version of BookWorms. Update the app and try again.</string>
+    <string name="import_too_big">This file is too big to import.</string>
+    <string name="import_failed">Couldn\'t import your data. Check your connection and try again.</string>
 
     <!-- Custom lists -->
     <string name="custom_lists">Your lists</string>
