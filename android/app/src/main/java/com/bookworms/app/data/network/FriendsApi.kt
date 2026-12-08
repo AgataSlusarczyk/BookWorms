@@ -73,6 +73,10 @@ interface FriendsApi {
     @GET("friends/{friendId}/lists")
     suspend fun getFriendLists(@Path("friendId") friendId: String): FriendListsDto
 
+    // Their "Books that made me", the first one first.
+    @GET("friends/{friendId}/profile-books")
+    suspend fun getFriendProfileBooks(@Path("friendId") friendId: String): List<BookSummaryDto>
+
     // shelf = FAVORITES, TO_READ or READING.
     @GET("friends/{friendId}/shelves/{shelf}")
     suspend fun getFriendShelf(@Path("friendId") friendId: String, @Path("shelf") shelf: String): List<ListBookDto>

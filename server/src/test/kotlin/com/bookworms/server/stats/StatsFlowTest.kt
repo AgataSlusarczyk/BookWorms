@@ -84,24 +84,72 @@ class StatsFlowTest(
 		jdbc.update("update user_book_status set updated_at = '2024-02-29T23:30:00Z' where book_id = ?::uuid", eden)
 		mockMvc.put("/me/shelf/$ubik/favorite") { bearer(agata) }.andExpect { status { isOk() } }
 
+		// Every year from 2024 to this one, also the ones with nothing read – 2024 is the last.
+		val thisYear = LocalDate.now(ZoneOffset.UTC).year
+		val first2024 = thisYear - 2024
 		mockMvc.get("/me/stats?zone=Europe/Warsaw") { bearer(agata) }.andExpect {
 			status { isOk() }
-			jsonPath("$.reading.years.length()") { value(2) }
-			jsonPath("$.reading.years[1].year") { value(2024) }
-			jsonPath("$.reading.years[1].total") { value(2) }
-			jsonPath("$.reading.years[1].months[1]") { value(0) }
-			jsonPath("$.reading.years[1].months[2]") { value(2) }
-			jsonPath("$.reading.years[1].averagePerMonth") { value(0.2) }
+			jsonPath("$.year") { doesNotExist() }
+			jsonPath("$.reading.years.length()") { value(first2024 + 1) }
+			jsonPath("$.reading.years[0].year") { value(thisYear) }
+			jsonPath("$.reading.years[$first2024].year") { value(2024) }
+			jsonPath("$.reading.years[$first2024].total") { value(2) }
+			jsonPath("$.reading.years[$first2024].months[1]") { value(0) }
+			jsonPath("$.reading.years[$first2024].months[2]") { value(2) }
+			jsonPath("$.reading.years[$first2024].averagePerMonth") { value(0.2) }
 			jsonPath("$.reading.years[0].total") { value(1) }
 			jsonPath("$.reading.favorites") { value(1) }
 			jsonPath("$.reading.favoriteAuthor.name") { value("Stanisław Lem") }
 			jsonPath("$.reading.favoriteAuthor.books") { value(2) }
 			jsonPath("$.library.owned") { value(4) }
 			jsonPath("$.library.ownedRead") { value(3) }
+			jsonPath("$.library.added") { doesNotExist() }
 		}
 		// In UTC, Eden was still February.
 		mockMvc.get("/me/stats") { bearer(agata) }.andExpect {
-			jsonPath("$.reading.years[1].months[1]") { value(1) }
+			jsonPath("$.reading.years[$first2024].months[1]") { value(1) }
+		}
+	}
+
+	@Test
+	fun `a year narrows down the author, the loans and the added books, but not what's true right now`() {
+		val solaris = addCopy(agata, "Solaris", "Stanisław Lem")
+		val ubik = addCopy(agata, "Ubik", "Philip K. Dick")
+		setStatus(bookId(solaris), "READ")
+		setStatus(bookId(ubik), "READ")
+		setStatus(bookId(addCopy(agata, "Dune", "Frank Herbert")), "READING")
+		// Solaris was added, read and lent to Marek in 2025; Ubik is all this year.
+		jdbc.update("update book_copies set created_at = '2025-05-01T12:00:00Z' where id = ?::uuid", solaris)
+		jdbc.update("update user_book_status set updated_at = '2025-05-02T12:00:00Z' where book_id = ?::uuid", bookId(solaris))
+		lendAndReturn(solaris, marek, agata)
+		jdbc.update("update borrowings set created_at = '2025-06-01T12:00:00Z'")
+		lend(ubik, ola, agata)
+
+		mockMvc.get("/me/stats?year=2025") { bearer(agata) }.andExpect {
+			status { isOk() }
+			jsonPath("$.year") { value(2025) }
+			jsonPath("$.reading.favoriteAuthor.name") { value("Stanisław Lem") }
+			jsonPath("$.reading.reading") { value(1) }
+			jsonPath("$.lending.lentTimes") { value(1) }
+			jsonPath("$.lending.lentTo[0].person.name") { value("Marek") }
+			jsonPath("$.lending.mostBorrowed[0].title") { value("Solaris") }
+			// Ubik is with Ola right now, whatever year is shown.
+			jsonPath("$.lending.lentNow") { value(1) }
+			jsonPath("$.library.added") { value(1) }
+			jsonPath("$.library.owned") { value(3) }
+		}
+		val thisYear = LocalDate.now(ZoneOffset.UTC).year
+		mockMvc.get("/me/stats?year=$thisYear") { bearer(agata) }.andExpect {
+			jsonPath("$.reading.favoriteAuthor.name") { value("Philip K. Dick") }
+			jsonPath("$.lending.lentTimes") { value(1) }
+			jsonPath("$.lending.lentTo[0].person.name") { value("Ola") }
+			jsonPath("$.library.added") { value(2) }
+		}
+		// A year with nothing in it: zeros, no author.
+		mockMvc.get("/me/stats?year=2020") { bearer(agata) }.andExpect {
+			jsonPath("$.reading.favoriteAuthor") { doesNotExist() }
+			jsonPath("$.lending.lentTimes") { value(0) }
+			jsonPath("$.library.added") { value(0) }
 		}
 	}
 

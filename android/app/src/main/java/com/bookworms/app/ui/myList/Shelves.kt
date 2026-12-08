@@ -60,12 +60,15 @@ internal enum class ShelfSort(@StringRes val label: Int) {
     }
 }
 
-// "Available now" on Want to read and the user's own lists: only the books that can be borrowed right away.
+// "Available now" on Want to read and the user's own lists: only the books the user can read right away –
+// their own copy at home, or one they can borrow now.
 internal fun List<ShelfBook>.onlyAvailable(only: Boolean): List<ShelfBook> =
-    if (only) filter { it.availability == ListStatus.Available } else this
+    if (only) filter { it.availability == ListStatus.Owned || it.availability == ListStatus.Available } else this
 
-// The server's AVAILABLE / BORROWED. null for anything else.
+// The server's OWNED / AVAILABLE / LENT_OUT / BORROWED. null for anything else.
 internal fun String.toListStatus(): ListStatus? = when (this) {
+    "OWNED" -> ListStatus.Owned
+    "LENT_OUT" -> ListStatus.LentOut
     "AVAILABLE" -> ListStatus.Available
     "BORROWED" -> ListStatus.Borrowed
     else -> null

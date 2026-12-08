@@ -517,14 +517,16 @@ class LoanFlowTest(
 
 		mockMvc.get("/me/shelf") { bearer(marek) }.andExpect { jsonPath("$[0].availability") { value("AVAILABLE") } }
 		mockMvc.get("/me/lists/$list") { bearer(marek) }.andExpect { jsonPath("$.books[0].availability") { value("AVAILABLE") } }
-		// Her own copy doesn't count, and Zosia isn't in the group.
-		mockMvc.get("/me/shelf") { bearer(agata) }.andExpect { jsonPath("$[0].availability") { doesNotExist() } }
+		// Agata has it at home, and Zosia isn't in the group.
+		mockMvc.get("/me/shelf") { bearer(agata) }.andExpect { jsonPath("$[0].availability") { value("OWNED") } }
 		mockMvc.get("/me/shelf") { bearer(zosia) }.andExpect { jsonPath("$[0].availability") { doesNotExist() } }
 
 		// Lent to Ola (already when it's accepted, before the handover): it comes back later.
 		answer(agata, idOf(send(ola)), "accept").andExpect { status { isOk() } }
 		mockMvc.get("/me/shelf") { bearer(marek) }.andExpect { jsonPath("$[0].availability") { value("BORROWED") } }
 		mockMvc.get("/me/lists/$list") { bearer(marek) }.andExpect { jsonPath("$.books[0].availability") { value("BORROWED") } }
+		// Agata's own copy is at Ola's now.
+		mockMvc.get("/me/shelf") { bearer(agata) }.andExpect { jsonPath("$[0].availability") { value("LENT_OUT") } }
 	}
 
 	@Test

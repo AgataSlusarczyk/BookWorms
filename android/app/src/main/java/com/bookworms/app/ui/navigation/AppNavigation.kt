@@ -111,6 +111,9 @@ import com.bookworms.app.ui.profile.ChangePasswordScreen
 import com.bookworms.app.ui.profile.EditProfileError
 import com.bookworms.app.ui.profile.EditProfileScreen
 import com.bookworms.app.ui.profile.EditProfileViewModel
+import com.bookworms.app.ui.profile.ProfileBooksEvent
+import com.bookworms.app.ui.profile.ProfileBooksScreen
+import com.bookworms.app.ui.profile.ProfileBooksViewModel
 import com.bookworms.app.ui.profile.ProfileScreen
 import com.bookworms.app.ui.profile.ProfileViewModel
 import com.bookworms.app.ui.scan.ScanIsbnScreen
@@ -149,6 +152,7 @@ private object Routes {
     const val JOIN_GROUP = "join_group"
     const val CHANGE_PASSWORD = "change_password"
     const val EDIT_PROFILE = "edit_profile"
+    const val PROFILE_BOOKS = "profile_books"
     const val CREATE_LIST = "create_list"
     // {listId} = the list's id on the server.
     const val LIST_DETAILS = "list_details/{listId}"
@@ -466,6 +470,8 @@ fun AppNavigation() {
         composable(Routes.STATS) {
             val viewModel: StatsViewModel = viewModel()
             val stats by viewModel.stats.collectAsState()
+            val year by viewModel.year.collectAsState()
+            val updating by viewModel.updating.collectAsState()
             // Runs each time the screen shows up again, e.g. after coming back from a book.
             LaunchedEffect(Unit) { viewModel.refresh() }
             StatsScreen(
@@ -473,6 +479,9 @@ fun AppNavigation() {
                 onRetryClick = viewModel::refresh,
                 onBackClick = { navController.popBackStack() },
                 onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
+                selectedYear = year,
+                onYearSelect = viewModel::selectYear,
+                updating = updating,
             )
         }
 
@@ -502,13 +511,21 @@ fun AppNavigation() {
         composable(Routes.PROFILE) {
             val viewModel: ProfileViewModel = viewModel()
             val booksCount by viewModel.booksCount.collectAsState()
+            val readThisYear by viewModel.readThisYear.collectAsState()
+            val friendsCount by viewModel.friendsCount.collectAsState()
+            val profileBooks by viewModel.books.collectAsState()
             // Runs each time Profile shows up again, e.g. after coming back from My books.
             LaunchedEffect(Unit) { viewModel.refresh() }
 
             ProfileScreen(
                 userName = user?.name.orEmpty(),
-                userEmail = user?.email.orEmpty(),
+                username = user?.username.orEmpty(),
                 booksCount = booksCount,
+                readThisYear = readThisYear,
+                friendsCount = friendsCount,
+                profileBooks = profileBooks,
+                onBookClick = { isbn -> navController.navigate(Routes.bookDetails(isbn)) },
+                onEditProfileBooksClick = { navController.navigate(Routes.PROFILE_BOOKS) },
                 onNavigate = navigateBottomBar,
                 onNavigateToNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                 onNavigateToMyBooks = { navController.navigate(Routes.MY_BOOKS) },
@@ -807,6 +824,39 @@ fun AppNavigation() {
             }
         }
 
+        composable(Routes.PROFILE_BOOKS) {
+            val viewModel: ProfileBooksViewModel = viewModel()
+            val state by viewModel.state.collectAsState()
+            val saving by viewModel.saving.collectAsState()
+            val context = LocalContext.current
+            LaunchedEffect(viewModel) {
+                viewModel.events.collect { event ->
+                    when (event) {
+                        // Profile asks the server again when it shows up, so it gets the new books.
+                        ProfileBooksEvent.Saved -> navController.popBackStack()
+                        ProfileBooksEvent.SaveFailed ->
+                            Toast.makeText(context, R.string.profile_books_save_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            LoadStateScreen(
+                state = state,
+                failedMessage = stringResource(R.string.load_books_failed),
+                onRetryClick = viewModel::refresh,
+                onBackClick = { navController.popBackStack() },
+            ) { picker ->
+                ProfileBooksScreen(
+                    picker = picker,
+                    saving = saving,
+                    onAdd = viewModel::add,
+                    onRemove = viewModel::remove,
+                    onMove = viewModel::move,
+                    onSaveClick = viewModel::save,
+                    onBackClick = { navController.popBackStack() },
+                )
+            }
+        }
+
         composable(Routes.EDIT_PROFILE) {
             val viewModel: EditProfileViewModel = viewModel()
             val state by viewModel.state.collectAsState()
@@ -955,6 +1005,7 @@ fun AppNavigation() {
             val readState by viewModel.friendRead.collectAsState()
             val listsState by viewModel.friendLists.collectAsState()
             val booksState by viewModel.friendBooks.collectAsState()
+            val profileBooks by viewModel.friendProfileBooks.collectAsState()
             val busy by viewModel.busy.collectAsState()
             val context = LocalContext.current
 
@@ -992,6 +1043,7 @@ fun AppNavigation() {
                     readState = readState,
                     listsState = listsState,
                     booksState = booksState,
+                    profileBooks = profileBooks,
                     busy = busy,
                     onRetryRead = { viewModel.loadFriendRead(friend.id) },
                     onRetryLists = { viewModel.loadFriendLists(friend.id) },

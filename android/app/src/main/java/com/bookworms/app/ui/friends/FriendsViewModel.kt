@@ -13,6 +13,8 @@ import com.bookworms.app.data.FriendLists
 import com.bookworms.app.data.FriendsOverview
 import com.bookworms.app.data.FriendsRepository
 import com.bookworms.app.data.LoadState
+import com.bookworms.app.data.ProfileBook
+import com.bookworms.app.data.ProfileBooksRepository
 import com.bookworms.app.data.load
 import com.bookworms.app.ui.lists.ShelfBook
 import kotlinx.coroutines.CancellationException
@@ -37,6 +39,7 @@ internal class FriendsViewModel(
 ) : AndroidViewModel(application) {
 
     private val repository = FriendsRepository(application.applicationContext)
+    private val profileBooks = ProfileBooksRepository()
 
     private val _overview = MutableStateFlow<LoadState<FriendsOverview>>(LoadState.Loading)
     val overview: StateFlow<LoadState<FriendsOverview>> = _overview.asStateFlow()
@@ -51,6 +54,11 @@ internal class FriendsViewModel(
     // The opened friend's Lists tab: the shelves and lists they show to friends.
     private val _friendLists = MutableStateFlow<LoadState<FriendLists>>(LoadState.Loading)
     internal val friendLists: StateFlow<LoadState<FriendLists>> = _friendLists.asStateFlow()
+
+    // The friend's "Books that made me", on top of their profile. null = not known yet (or the server
+    // couldn't be reached) – then the section isn't there, like when they haven't picked any.
+    private val _friendProfileBooks = MutableStateFlow<List<ProfileBook>?>(null)
+    val friendProfileBooks: StateFlow<List<ProfileBook>?> = _friendProfileBooks.asStateFlow()
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -87,9 +95,23 @@ internal class FriendsViewModel(
 
     // All three tabs of a friend's profile, at the same time.
     fun loadFriendProfile(friendId: String) {
+        loadFriendProfileBooks(friendId)
         loadFriendRead(friendId)
         loadFriendLists(friendId)
         loadFriendBooks(friendId)
+    }
+
+    private fun loadFriendProfileBooks(friendId: String) {
+        _friendProfileBooks.value = null
+        viewModelScope.launch {
+            try {
+                _friendProfileBooks.value = profileBooks.friends(friendId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("BookWorms", "Loading friend profile books failed", e)
+            }
+        }
     }
 
     fun loadFriendRead(friendId: String) {

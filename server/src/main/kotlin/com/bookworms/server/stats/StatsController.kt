@@ -14,7 +14,12 @@ class StatsController(
 ) {
 
 	// zone: the phone's time zone, e.g. "Europe/Warsaw", so a book read just after midnight lands in the right month.
+	// year: only that year's favorite author, loans and added books, e.g. 2025. Without it: all time.
 	@GetMapping("/me/stats")
-	fun stats(@AuthenticationPrincipal jwt: Jwt, @RequestParam(required = false) zone: String?): StatsResponse =
-		statsService.stats(jwt.userId(), zone)
+	fun stats(
+		@AuthenticationPrincipal jwt: Jwt,
+		@RequestParam(required = false) zone: String?,
+		@RequestParam(required = false) year: Int?,
+	): StatsResponse =
+		statsService.stats(jwt.userId(), zone, year)
 }

@@ -284,6 +284,8 @@
     <string name="status_return_by">Return by %1$s</string>
     <string name="status_overdue">Overdue</string>
     <string name="status_pending">Pending</string>
+    <string name="status_owned">You have it</string>
+    <string name="status_lent_out">You have it · lent out</string>
     <string name="status_available">Available</string>
     <string name="status_borrowed">Borrowed</string>
 
@@ -346,7 +348,7 @@
     <string name="load_lists_failed">Couldn\'t load your lists. Check your connection and try again.</string>
     <string name="error_list_books_failed">The list is made, but some books didn\'t get on it. Add them again from the list.</string>
     <string name="filter_available_now">Available now</string>
-    <string name="none_available_now">None of these books can be borrowed right now.</string>
+    <string name="none_available_now">You don\'t have any of these books, and none can be borrowed right now.</string>
     <!-- %1$d = how many books are on the shelf -->
     <string name="see_all">See all · %1$d</string>
     <plurals name="added_days_ago">
@@ -354,8 +356,12 @@
         <item quantity="other">added %d days ago</item>
     </plurals>
     <!-- Followed by a year the user can pick, e.g. "You read in 2026 ▾" -->
-    <string name="stats_books_read_in">You read in</string>
-    <string name="content_desc_pick_year">Pick a year</string>
+    <string name="stats_books_read_in_year">You read in %1$d</string>
+    <string name="stats_books_read_all_time">You read in total</string>
+    <string name="stats_average_per_year">%1$s a year on average</string>
+    <string name="stats_all_time">All time</string>
+    <string name="stats_right_now">Right now</string>
+    <string name="stats_added_in_year">Books added in %1$d</string>
     <string name="stats_most_borrowed">Your most borrowed books</string>
     <string name="stats_title">Statistics</string>
     <string name="stats_section_reading">Reading</string>
@@ -397,6 +403,21 @@
     
     <string name="menu_my_books">My books</string>
     <string name="menu_friends">Friends</string>
+    <string name="profile_books">Books</string>
+    <string name="profile_books_title">Books that made me</string>
+    <string name="friend_profile_books">Books that made %1$s</string>
+    <string name="profile_books_empty">Pick up to 5 books that say who you are. Your friends will see them here.</string>
+    <string name="profile_books_pick">Pick books</string>
+    <string name="profile_books_edit">Change the books</string>
+    <string name="profile_books_hint">Pick up to %1$d books that say who you are. The first one shows first on your profile.</string>
+    <string name="profile_books_picked">Your picks · %1$d/%2$d</string>
+    <string name="profile_books_none_picked">Nothing picked yet – tap a book below.</string>
+    <string name="profile_books_offered">Your favorites and read books</string>
+    <string name="profile_books_nothing_offered">Tap the heart on a book or mark it as read, and it shows up here.</string>
+    <string name="profile_books_add">Add to my profile</string>
+    <string name="profile_books_save_failed">Couldn\'t save the books. Try again.</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
     <string name="menu_change_password">Change password</string>
     <string name="menu_export_data">Export data</string>
     
@@ -564,6 +585,8 @@
 
     <!-- Custom lists -->
     <string name="custom_lists">Your lists</string>
+    <string name="new_list">New list</string>
+    <string name="first_list_hint">Make your first list – e.g. Summer reads or Books to buy.</string>
     <string name="create_list">Create list</string>
 
     <!-- Create list -->

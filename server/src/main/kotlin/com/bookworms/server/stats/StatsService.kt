@@ -23,10 +23,12 @@ import com.bookworms.server.stats.dto.StatsResponse
 import com.bookworms.server.users.UserRepository
 import com.bookworms.server.users.people
 import com.bookworms.server.users.person
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.DateTimeException
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -34,6 +36,8 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 // The user's statistics, counted from what's already there: reading statuses, loans, copies and Favorites.
+// A year (or all time) narrows down the favorite author, the loans and the added books; the shelves,
+// what's lent out now and the library are always right now. The months of every year always come along.
 @Service
 class StatsService(
 	private val statusRepository: UserBookStatusRepository,
@@ -46,21 +50,32 @@ class StatsService(
 ) {
 
 	@Transactional(readOnly = true)
-	fun stats(userId: UUID, zone: String?): StatsResponse {
-		val zoneId = zoneOf(zone)
+	fun stats(userId: UUID, zone: String?, year: Int? = null): StatsResponse {
+		val period = Period(zoneOf(zone), year)
 		val statuses = statusRepository.findById_UserIdAndDeletedAtIsNull(userId)
-		val readIds = statuses.filter { it.status == ReadingStatus.READ }.map { it.id.bookId }.toSet()
+		val read = statuses.filter { it.status == ReadingStatus.READ }
+		val readIds = read.map { it.id.bookId }.toSet()
 		return StatsResponse(
-			reading = reading(userId, statuses, readIds, zoneId),
-			lending = lending(userId),
-			library = library(userId, readIds),
+			year = year,
+			reading = reading(userId, statuses, read, period),
+			lending = lending(userId, period),
+			library = library(userId, readIds, period),
 		)
 	}
 
-	private fun reading(userId: UUID, statuses: List<UserBookStatus>, readIds: Set<UUID>, zone: ZoneId): ReadingStatsResponse {
-		val readDates = statuses.filter { it.status == ReadingStatus.READ }.map { LocalDate.ofInstant(it.updatedAt, zone) }
+	// The time zone the dates are counted in, and the year asked for (null = all time).
+	private class Period(val zone: ZoneId, val year: Int?) {
+		fun yearOf(instant: Instant): Int = LocalDate.ofInstant(instant, zone).year
+		fun contains(instant: Instant): Boolean = year == null || yearOf(instant) == year
+	}
+
+	private fun reading(userId: UUID, statuses: List<UserBookStatus>, read: List<UserBookStatus>, period: Period): ReadingStatsResponse {
+		val zone = period.zone
+		val readDates = read.map { LocalDate.ofInstant(it.updatedAt, zone) }
 		val today = LocalDate.now(zone)
-		val years = (readDates.map { it.year } + today.year).toSortedSet().reversed().map { year ->
+		val joined = userRepository.findByIdOrNull(userId)?.let { period.yearOf(it.createdAt) } ?: today.year
+		val first = (readDates.map { it.year } + joined).min()
+		val years = (today.year downTo first).map { year ->
 			val months = (1..12).map { month -> readDates.count { it.year == year && it.monthValue == month } }
 			val monthsSoFar = if (year == today.year) today.monthValue else 12
 			ReadingYearResponse(year, months.sum(), months, (months.sum().toDouble() / monthsSoFar * 10).roundToInt() / 10.0)
@@ -73,7 +88,7 @@ class StatsService(
 			reading = statuses.count { it.status == ReadingStatus.READING },
 			toRead = statuses.count { it.status == ReadingStatus.TO_READ },
 			favorites = favorites,
-			favoriteAuthor = favoriteAuthor(readIds),
+			favoriteAuthor = favoriteAuthor(read.filter { period.contains(it.updatedAt) }.map { it.id.bookId }.toSet()),
 		)
 	}
 
@@ -85,15 +100,17 @@ class StatsService(
 			.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
 			.firstOrNull()?.let { AuthorCountResponse(it.key, it.value) }
 
-	private fun lending(userId: UUID): LendingStatsResponse {
-		val lent = borrowingRepository.findByCopyOwnerId(userId)
-		val borrowed = borrowingRepository.findByBorrowerId(userId)
+	private fun lending(userId: UUID, period: Period): LendingStatsResponse {
+		val allLent = borrowingRepository.findByCopyOwnerId(userId)
+		// A loan belongs to the year it started in.
+		val lent = allLent.filter { period.contains(it.createdAt) }
+		val borrowed = borrowingRepository.findByBorrowerId(userId).filter { period.contains(it.createdAt) }
 		val returned = borrowed.filter { it.status == BorrowingStatus.RETURNED && it.returnConfirmedByOwnerAt != null }
 		val people = userRepository.people(lent.map { it.borrowerId } + borrowed.map { it.copy.ownerId })
 		return LendingStatsResponse(
 			lentTimes = lent.size,
 			borrowedTimes = borrowed.size,
-			lentNow = lent.count { it.status != BorrowingStatus.RETURNED },
+			lentNow = allLent.count { it.status != BorrowingStatus.RETURNED },
 			onTimePercent = returned.takeIf { it.isNotEmpty() }?.let { all ->
 				(all.count { !it.returnConfirmedByOwnerAt!!.isAfter(it.dueDate) } * 100.0 / all.size).roundToInt()
 			},
@@ -114,11 +131,12 @@ class StatsService(
 			.take(limit)
 			.map { it.key to it.value }
 
-	private fun library(userId: UUID, readIds: Set<UUID>): LibraryStatsResponse {
+	private fun library(userId: UUID, readIds: Set<UUID>, period: Period): LibraryStatsResponse {
 		val copies = copyRepository.findByOwnerIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId)
 		return LibraryStatsResponse(
 			owned = copies.size,
 			ownedRead = copies.count { it.book.id in readIds },
+			added = period.year?.let { copies.count { period.contains(it.createdAt) } },
 		)
 	}
 
