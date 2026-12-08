@@ -41,6 +41,7 @@ import com.bookworms.app.data.Friend
 import com.bookworms.app.data.FriendBook
 import com.bookworms.app.data.FriendLists
 import com.bookworms.app.data.LoadState
+import com.bookworms.app.data.ProfileBook
 import com.bookworms.app.data.network.GroupSummaryDto
 import com.bookworms.app.ui.auth.FieldShape
 import com.bookworms.app.ui.components.AppCard
@@ -51,6 +52,7 @@ import com.bookworms.app.ui.components.LoadingIndicator
 import com.bookworms.app.ui.components.ProfilePhoto
 import com.bookworms.app.ui.components.SegmentedTabs
 import com.bookworms.app.ui.components.mistedBackground
+import com.bookworms.app.ui.profile.ProfileBooksSection
 import com.bookworms.app.ui.lists.Shelf
 import com.bookworms.app.ui.lists.ShelfBook
 import com.bookworms.app.ui.lists.ShelfBookCard
@@ -58,7 +60,7 @@ import com.bookworms.app.ui.lists.ShelfBookCard
 // The tabs of a friend's profile, in order.
 private enum class FriendTab { Read, Lists, Books }
 
-// A friend's profile: their photo and name, Invite / Remove, and three tabs:
+// A friend's profile: their photo and name, Invite / Remove, "Books that made <name>" (when they picked some), and three tabs:
 // Read (their read books, without the hidden ones), Lists (the shelves and lists they show to friends)
 // and Books (their copies shown in their groups).
 @Composable
@@ -68,6 +70,8 @@ internal fun FriendProfileScreen(
     readState: LoadState<List<ShelfBook>>,
     listsState: LoadState<FriendLists>,
     booksState: LoadState<List<FriendBook>>,
+    // Their "Books that made me". null = not known yet – then, like with none picked, there's no section.
+    profileBooks: List<ProfileBook>?,
     busy: Boolean,
     onRetryRead: () -> Unit,
     onRetryLists: () -> Unit,
@@ -151,6 +155,17 @@ internal fun FriendProfileScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (!profileBooks.isNullOrEmpty()) {
+                item {
+                    ProfileBooksSection(
+                        // Only the first name – "Books that made Ola" reads better than the full name.
+                        title = stringResource(R.string.friend_profile_books, friend.name.substringBefore(' ')),
+                        books = profileBooks,
+                        onBookClick = onBookClick,
+                    )
                 }
             }
 

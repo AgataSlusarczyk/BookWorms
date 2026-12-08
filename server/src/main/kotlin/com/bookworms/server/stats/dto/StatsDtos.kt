@@ -5,18 +5,22 @@ import java.util.UUID
 
 // Everything on the Statistics screen, in one answer.
 data class StatsResponse(
+	// The year asked for. null = all time.
+	val year: Int?,
 	val reading: ReadingStatsResponse,
 	val lending: LendingStatsResponse,
 	val library: LibraryStatsResponse,
 )
 
 data class ReadingStatsResponse(
-	// Each year with a book read in it, the newest first. This year is always there, even with nothing read yet.
+	// Every year from the one the user joined in (or read their first book in) to this one, the newest first,
+	// also the years with nothing read. Always all of them, whatever year was asked for.
 	val years: List<ReadingYearResponse>,
+	// Right now, whatever year was asked for.
 	val reading: Int,
 	val toRead: Int,
 	val favorites: Int,
-	// The author with the most read books. null = nothing read yet.
+	// The author with the most books read in the year asked for (or ever). null = nothing read then.
 	val favoriteAuthor: AuthorCountResponse?,
 )
 
@@ -35,6 +39,7 @@ data class AuthorCountResponse(
 	val books: Int,
 )
 
+// Loans that started in the year asked for (or ever) – except lentNow, which is always right now.
 data class LendingStatsResponse(
 	// How many times my books were lent to someone, the ones given back too.
 	val lentTimes: Int,
@@ -67,8 +72,10 @@ data class BookCountResponse(
 )
 
 data class LibraryStatsResponse(
-	// My copies.
+	// My copies, right now.
 	val owned: Int,
 	// How many of them I've read.
 	val ownedRead: Int,
+	// How many of my copies I added in the year asked for. null = all time was asked for (that's owned).
+	val added: Int?,
 )

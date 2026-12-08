@@ -5,14 +5,17 @@ import com.bookworms.app.data.network.PersonCountDto
 import com.bookworms.app.data.network.StatsApi
 import java.time.ZoneId
 
-// The numbers on the Statistics screen.
+// The numbers on the Statistics screen, for one year (or all time).
+// The shelves, lentNow and the library are always right now; the months come for every year.
 data class UserStats(
-    // The newest year first. This year is always there.
+    // The year these numbers are for. null = all time.
+    val year: Int?,
+    // Every year from the one the user joined in to this one, the newest first.
     val years: List<ReadingYear>,
     val reading: Int,
     val toRead: Int,
     val favorites: Int,
-    // null = nothing read yet.
+    // null = nothing read in that year (or ever).
     val favoriteAuthor: AuthorCount?,
     val lentTimes: Int,
     val borrowedTimes: Int,
@@ -24,6 +27,8 @@ data class UserStats(
     val mostBorrowed: List<BookCount>,
     val owned: Int,
     val ownedRead: Int,
+    // Copies added in that year. null = all time.
+    val added: Int?,
 )
 
 // One year of reading: 12 numbers, January first.
@@ -38,11 +43,13 @@ data class BookCount(val isbn: String?, val title: String, val coverUrl: String?
 
 class StatsRepository(private val api: StatsApi = ApiClient.stats) {
 
-    suspend fun stats(): UserStats {
-        val dto = api.stats(ZoneId.systemDefault().id)
+    // year = null: all time.
+    suspend fun stats(year: Int? = null): UserStats {
+        val dto = api.stats(ZoneId.systemDefault().id, year)
         val reading = dto.reading
         val lending = dto.lending
         return UserStats(
+            year = dto.year,
             years = reading.years.map { ReadingYear(it.year, it.total, it.months, it.averagePerMonth) },
             reading = reading.reading,
             toRead = reading.toRead,
@@ -57,6 +64,7 @@ class StatsRepository(private val api: StatsApi = ApiClient.stats) {
             mostBorrowed = lending.mostBorrowed.map { BookCount(it.isbn, it.title, serverUrl(it.coverUrl), it.count) },
             owned = dto.library.owned,
             ownedRead = dto.library.ownedRead,
+            added = dto.library.added,
         )
     }
 

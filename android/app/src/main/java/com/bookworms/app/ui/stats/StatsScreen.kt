@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,10 +42,12 @@ import com.bookworms.app.ui.theme.BookWormsTheme
 import com.bookworms.app.ui.theme.CardBorder
 import java.text.DecimalFormat
 import java.time.Month
+import java.time.Year
 import java.time.format.TextStyle
 import java.util.Locale
 
 // The user's statistics, opened from Profile or the card on My lists: reading, lending and their library.
+// The years at the top pick what the cards count: one year, or all time.
 @Composable
 fun StatsScreen(
     state: LoadState<UserStats>,
@@ -51,6 +55,11 @@ fun StatsScreen(
     onBackClick: () -> Unit,
     // Gets the book's ISBN.
     onBookClick: (String) -> Unit = {},
+    // The picked year. null = all time.
+    selectedYear: Int? = Year.now().value,
+    onYearSelect: (Int?) -> Unit = {},
+    // The server is being asked for the picked year – the old numbers stay until it answers.
+    updating: Boolean = false,
 ) {
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -73,8 +82,17 @@ fun StatsScreen(
                     .fillMaxSize(),
             ) {
                 val stats = state.data
+                item {
+                    YearChips(
+                        years = stats.years.map { it.year },
+                        selected = selectedYear,
+                        onSelect = onYearSelect,
+                    )
+                }
+                if (updating) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+
                 item { SectionHeader(stringResource(R.string.stats_section_reading)) }
-                item { ReadingCard(stats.years) }
+                item { ReadingCard(stats.years, stats.year, stats.favoriteAuthor) }
                 item { ShelvesCard(stats) }
 
                 item { SectionHeader(stringResource(R.string.stats_section_lending), Modifier.padding(top = 8.dp)) }
@@ -83,28 +101,61 @@ fun StatsScreen(
                 if (stats.mostBorrowed.isNotEmpty()) item { MostBorrowedCard(stats.mostBorrowed, onBookClick) }
 
                 item { SectionHeader(stringResource(R.string.stats_section_library), Modifier.padding(top = 8.dp)) }
-                item { LibraryCard(owned = stats.owned, read = stats.ownedRead) }
+                item { LibraryCard(owned = stats.owned, read = stats.ownedRead, year = stats.year, added = stats.added) }
             }
         }
     }
 }
 
-// How many books were read in the picked year, with a bar for every month.
+// Every year from the one the user joined in, the newest first, and "All time" at the end.
 @Composable
-private fun ReadingCard(years: List<ReadingYear>) {
-    // Which year is shown. Starts at the newest one (this year).
-    var selectedYear by rememberSaveable { mutableIntStateOf(years.first().year) }
-    val stats = years.firstOrNull { it.year == selectedYear } ?: years.first()
-    // The month with the most books gets a full-height, dark bar; the others are measured against it.
-    val most = stats.months.max().coerceAtLeast(1)
+private fun YearChips(years: List<Int>, selected: Int?, onSelect: (Int?) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(years, key = { it }) { year ->
+            FilterChip(
+                selected = year == selected,
+                onClick = { onSelect(year) },
+                label = { Text(year.toString()) },
+            )
+        }
+        item(key = "all") {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = { Text(stringResource(R.string.stats_all_time)) },
+            )
+        }
+    }
+}
+
+// How many books were read: in one year a bar for every month, in all time a bar for every year.
+// The favorite author of that time under it.
+@Composable
+private fun ReadingCard(years: List<ReadingYear>, year: Int?, favoriteAuthor: AuthorCount?) {
+    val picked = year?.let { y -> years.firstOrNull { it.year == y } }
+    // The oldest year on the left, like the months.
+    val bars: List<Pair<String, Int>> = if (picked != null) {
+        picked.months.mapIndexed { index, books ->
+            Month.of(index + 1).getDisplayName(TextStyle.NARROW_STANDALONE, Locale.getDefault()) to books
+        }
+    } else {
+        years.reversed().map { "’" + (it.year % 100).toString().padStart(2, '0') to it.total }
+    }
+    val total = picked?.total ?: years.sumOf { it.total }
+    // The bar with the most books gets full height and a dark color; the others are measured against it.
+    val most = bars.maxOf { it.second }.coerceAtLeast(1)
+    val average = picked?.averagePerMonth ?: (total.toDouble() / years.size.coerceAtLeast(1))
 
     AppCard {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.stats_books_read_in), style = MaterialTheme.typography.titleMedium)
-                YearPicker(selected = stats.year, years = years.map { it.year }, onSelect = { selectedYear = it })
-                Spacer(Modifier.weight(1f))
-                Text(stats.total.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    if (picked != null) stringResource(R.string.stats_books_read_in_year, picked.year)
+                    else stringResource(R.string.stats_books_read_all_time),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(total.toString(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             }
 
             Spacer(Modifier.height(16.dp))
@@ -117,11 +168,11 @@ private fun ReadingCard(years: List<ReadingYear>) {
                     .fillMaxWidth()
                     .height(80.dp),
             ) {
-                stats.months.forEach { books ->
+                bars.forEach { (_, books) ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            // A month with no books still gets a thin line, so the gap doesn't look like a bug.
+                            // A bar with no books still gets a thin line, so the gap doesn't look like a bug.
                             .fillMaxHeight((books.toFloat() / most).coerceAtLeast(0.04f))
                             .background(
                                 if (books == most) MaterialTheme.colorScheme.primary
@@ -135,78 +186,52 @@ private fun ReadingCard(years: List<ReadingYear>) {
             HorizontalDivider(color = CardBorder)
             Spacer(Modifier.height(6.dp))
 
-            // Same weights as the bars, so every letter sits right under its bar: J F M A …
+            // Same weights as the bars, so every label sits right under its bar: J F M A … or ’24 ’25 ’26.
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                Month.entries.forEach { month ->
+                bars.forEach { (label, _) ->
                     Text(
-                        month.getDisplayName(TextStyle.NARROW_STANDALONE, Locale.getDefault()),
+                        label,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
+                        maxLines = 1,
                     )
                 }
             }
 
             Spacer(Modifier.height(12.dp))
             Text(
-                stringResource(R.string.stats_average_per_month, DecimalFormat("0.#").format(stats.averagePerMonth)),
+                stringResource(
+                    if (picked != null) R.string.stats_average_per_month else R.string.stats_average_per_year,
+                    DecimalFormat("0.#").format(average),
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-// The year in blue with a small arrow. Tapping it opens a list of years to pick from.
-@Composable
-private fun YearPicker(selected: Int, years: List<Int>, onSelect: (Int) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-
-    // Box, so the menu opens right under the year.
-    Box {
-        TextButton(
-            onClick = { expanded = true },
-            // Only one year – nothing to pick.
-            enabled = years.size > 1,
-            contentPadding = PaddingValues(start = 6.dp, end = 2.dp),
-        ) {
-            Text(selected.toString(), style = MaterialTheme.typography.titleMedium)
-            if (years.size > 1) {
-                Icon(
-                    painterResource(R.drawable.ic_expand_more),
-                    contentDescription = stringResource(R.string.content_desc_pick_year),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            years.forEach { year ->
-                DropdownMenuItem(
-                    text = { Text(year.toString(), fontWeight = if (year == selected) FontWeight.Bold else FontWeight.Normal) },
-                    onClick = {
-                        onSelect(year)
-                        expanded = false
-                    },
-                )
+            favoriteAuthor?.let { author ->
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 12.dp))
+                FavoriteAuthor(author)
             }
         }
     }
 }
 
-// Reading / To read / Favorites side by side, and the favorite author under them.
+// Reading / To read / Favorites side by side – right now, whatever year is picked.
 @Composable
 private fun ShelvesCard(stats: UserStats) {
     AppCard {
         Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                stringResource(R.string.stats_right_now),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 BigNumber(stats.reading, stringResource(R.string.stats_reading), Modifier.weight(1f))
                 BigNumber(stats.toRead, stringResource(R.string.stats_to_read), Modifier.weight(1f))
                 BigNumber(stats.favorites, stringResource(R.string.stats_favorites), Modifier.weight(1f))
-            }
-            stats.favoriteAuthor?.let { author ->
-                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 12.dp))
-                FavoriteAuthor(author)
             }
         }
     }
@@ -251,7 +276,10 @@ private fun LendingCard(stats: UserStats) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             StatRow(stringResource(R.string.stats_lent_times), stringResource(R.string.stats_times, stats.lentTimes))
             StatRow(stringResource(R.string.stats_borrowed_times), stringResource(R.string.stats_times, stats.borrowedTimes))
-            StatRow(stringResource(R.string.stats_lent_now), stats.lentNow.toString())
+            // Right now – so only with all time or this year picked, not in a year long gone.
+            if (stats.year == null || stats.year == Year.now().value) {
+                StatRow(stringResource(R.string.stats_lent_now), stats.lentNow.toString())
+            }
             // Only after the first book given back – before that there's nothing to count.
             stats.onTimePercent?.let { StatRow(stringResource(R.string.stats_on_time), "$it%") }
         }
@@ -344,11 +372,23 @@ private fun MostBorrowedCard(books: List<BookCount>, onBookClick: (String) -> Un
     }
 }
 
-// How many books the user owns, and how much of that is read.
+// How many books the user owns, and how much of that is read – right now. With a year picked,
+// how many were added in it goes first.
 @Composable
-private fun LibraryCard(owned: Int, read: Int) {
+private fun LibraryCard(owned: Int, read: Int, year: Int?, added: Int?) {
     AppCard {
         Column(modifier = Modifier.padding(16.dp)) {
+            if (year != null && added != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.stats_added_in_year, year),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(added.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 12.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.stats_owned), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Text(owned.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -381,7 +421,11 @@ private fun StatsScreenPreview() {
         StatsScreen(
             state = LoadState.Ready(
                 UserStats(
-                    years = listOf(ReadingYear(2026, 12, listOf(1, 0, 2, 1, 3, 0, 1, 2, 0, 1, 1, 0), 1.0)),
+                    year = 2026,
+                    years = listOf(
+                        ReadingYear(2026, 12, listOf(1, 0, 2, 1, 3, 0, 1, 2, 0, 1, 1, 0), 1.0),
+                        ReadingYear(2025, 7, listOf(0, 1, 0, 1, 0, 2, 0, 1, 0, 1, 1, 0), 0.6),
+                    ),
                     reading = 2,
                     toRead = 9,
                     favorites = 6,
@@ -395,6 +439,7 @@ private fun StatsScreenPreview() {
                     mostBorrowed = listOf(BookCount("1", "Solaris", null, 3), BookCount(null, "Diuna", null, 2)),
                     owned = 24,
                     ownedRead = 15,
+                    added = 6,
                 ),
             ),
             onRetryClick = {},

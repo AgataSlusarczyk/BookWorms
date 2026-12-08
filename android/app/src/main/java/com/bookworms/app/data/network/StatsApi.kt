@@ -8,12 +8,15 @@ import retrofit2.http.Query
 interface StatsApi {
 
     // zone: the phone's time zone, e.g. "Europe/Warsaw", so a book read just after midnight lands in the right month.
+    // year: only that year's favorite author, loans and added books. null = all time (left out of the address).
     @GET("me/stats")
-    suspend fun stats(@Query("zone") zone: String): StatsDto
+    suspend fun stats(@Query("zone") zone: String, @Query("year") year: Int? = null): StatsDto
 }
 
 @Serializable
 data class StatsDto(
+    // The year asked for. null = all time.
+    val year: Int? = null,
     val reading: ReadingStatsDto,
     val lending: LendingStatsDto,
     val library: LibraryStatsDto,
@@ -21,7 +24,7 @@ data class StatsDto(
 
 @Serializable
 data class ReadingStatsDto(
-    // The newest year first. This year is always there.
+    // Every year from the one the user joined in to this one, the newest first – whatever year was asked for.
     val years: List<ReadingYearDto>,
     val reading: Int,
     val toRead: Int,
@@ -66,4 +69,9 @@ data class BookCountDto(
 )
 
 @Serializable
-data class LibraryStatsDto(val owned: Int, val ownedRead: Int)
+data class LibraryStatsDto(
+    val owned: Int,
+    val ownedRead: Int,
+    // Copies added in the year asked for. null = all time was asked for.
+    val added: Int? = null,
+)

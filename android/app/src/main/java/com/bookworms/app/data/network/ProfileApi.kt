@@ -29,7 +29,18 @@ interface ProfileApi {
 
     @DELETE("me/photo")
     suspend fun removePhoto(): UserDto
+
+    // "Books that made me", the first one first.
+    @GET("me/profile-books")
+    suspend fun profileBooks(): List<BookSummaryDto>
+
+    // Replaces them all. Up to 5, each once – otherwise 400.
+    @PUT("me/profile-books")
+    suspend fun setProfileBooks(@Body request: ProfileBooksRequestDto): List<BookSummaryDto>
 }
+
+@Serializable
+data class ProfileBooksRequestDto(val bookIds: List<String>)
 
 @Serializable
 data class UpdateProfileRequestDto(

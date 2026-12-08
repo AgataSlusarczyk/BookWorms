@@ -16,6 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -39,6 +43,10 @@ import com.bookworms.app.ui.theme.StatusGreenBg
 
 // What can happen to a book on the user's list, with the chip colors for each case.
 internal enum class ListStatus(@StringRes val label: Int, val color: Color, val background: Color) {
+    // The user has their own copy at home.
+    Owned(R.string.status_owned, StatusGreen, StatusGreenBg),
+    // The user's own copy is lent to someone right now.
+    LentOut(R.string.status_lent_out, BrandBlue, StatusBlueBg),
     Available(R.string.status_available, StatusGreen, StatusGreenBg),
     Borrowed(R.string.status_borrowed, BrandBlue, StatusBlueBg),
 }
@@ -123,7 +131,7 @@ internal fun MyListsScreen(
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.custom_lists), Modifier.padding(top = 4.dp)) }
+            item { CustomListsHeader(onCreateListClick) }
             item { CustomListsRow(customLists, onListClick = onListClick, onCreateListClick = onCreateListClick) }
 
             item { HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 4.dp)) }
@@ -141,26 +149,35 @@ private const val ShelfPreviewCount = 3
 private fun ListCard(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
     AppCard(onClick = onClick, content = content)
 
-// Lists the user made themselves, side by side, with a "Create list" tile first.
-// While they load (or when they can't), only "Create list" shows – the shelves above already say what's wrong.
+// "Your lists" with "+ New list" on the right – always in the same place, however many lists there are.
+@Composable
+private fun CustomListsHeader(onCreateListClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        SectionHeader(stringResource(R.string.custom_lists), Modifier.weight(1f))
+        OutlinedButton(
+            onClick = onCreateListClick,
+            shape = ButtonShape,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.height(32.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.new_list), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+// Lists the user made themselves, side by side. With none yet, a dashed card says what lists are for
+// and makes the first one. While they load (or when they can't), nothing – the shelves above already say what's wrong.
 @Composable
 private fun CustomListsRow(lists: LoadState<List<CustomList>>, onListClick: (String) -> Unit, onCreateListClick: () -> Unit) {
+    if (lists !is LoadState.Ready) return
+    if (lists.data.isEmpty()) {
+        FirstListCard(onCreateListClick)
+        return
+    }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            AppCard(onClick = onCreateListClick, modifier = Modifier.width(CustomListTileWidth)) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(CustomListTileHeight),
-                ) {
-                    Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(R.string.create_list), style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-        items((lists as? LoadState.Ready)?.data.orEmpty(), key = { it.id }) { list ->
+        items(lists.data, key = { it.id }) { list ->
             AppCard(onClick = { onListClick(list.id) }, modifier = Modifier.width(CustomListTileWidth)) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -185,6 +202,36 @@ private fun CustomListsRow(lists: LoadState<List<CustomList>>, onListClick: (Str
                 }
             }
         }
+    }
+}
+
+// A card with a dashed frame, for a list that isn't there yet.
+@Composable
+private fun FirstListCard(onClick: () -> Unit) {
+    val frame = MaterialTheme.colorScheme.outline
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .drawBehind {
+                val width = 1.5.dp.toPx()
+                drawRoundRect(
+                    color = frame,
+                    cornerRadius = CornerRadius(12.dp.toPx()),
+                    style = Stroke(width = width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))),
+                )
+            }
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            stringResource(R.string.first_list_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
