@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
 import com.bookworms.app.data.LoadState
+import com.bookworms.app.data.ServerStatus
 
 // Spinning circle while data comes from the server.
 @Composable
@@ -96,7 +97,7 @@ fun OfflineBanner(onRetryClick: () -> Unit, modifier: Modifier = Modifier, check
                         .size(16.dp),
                 )
             } else {
-                TextButton(onClick = onRetryClick) {
+                TextButton(onClick = { retry(onRetryClick) }) {
                     Text(stringResource(R.string.try_again))
                 }
             }
@@ -120,8 +121,14 @@ fun LoadFailedMessage(message: String, onRetryClick: () -> Unit, modifier: Modif
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        TextButton(onClick = onRetryClick) {
+        TextButton(onClick = { retry(onRetryClick) }) {
             Text(stringResource(R.string.try_again))
         }
     }
+}
+
+// "Try again" always asks the server for real, even right after it didn't answer (see ServerStatus).
+private fun retry(onRetryClick: () -> Unit) {
+    ServerStatus.retryNow()
+    onRetryClick()
 }

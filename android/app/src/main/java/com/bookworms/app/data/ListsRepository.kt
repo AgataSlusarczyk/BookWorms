@@ -1,5 +1,6 @@
 package com.bookworms.app.data
 
+import com.bookworms.app.data.auth.Session
 import com.bookworms.app.data.network.ApiClient
 import com.bookworms.app.data.network.ListBookDto
 import com.bookworms.app.data.network.ListDetailsDto
@@ -20,9 +21,29 @@ import java.time.Instant
 class ListsRepository(private val api: ListsApi = ApiClient.lists) {
 
     // Newest first. With bookId, each list says whether that book is on it.
-    internal suspend fun lists(bookId: String? = null): List<CustomList> = api.lists(bookId).map { it.toCustomList() }
+    // Without it (My lists) they're kept on the phone too, for when the server can't be reached.
+    internal suspend fun lists(bookId: String? = null): List<CustomList> {
+        val lists = api.lists(bookId)
+        if (bookId == null) Session.user.value?.let { SavedData.saveLists(it.id, lists) }
+        return lists.map { it.toCustomList() }
+    }
 
-    internal suspend fun list(id: String): ListDetails = api.list(id).toListDetails()
+    internal suspend fun savedLists(): List<CustomList>? {
+        val user = Session.user.value ?: return null
+        return SavedData.lists(user.id)?.map { it.toCustomList() }
+    }
+
+    // Kept on the phone too, so a list opened once can be looked at without the server.
+    internal suspend fun list(id: String): ListDetails {
+        val list = api.list(id)
+        Session.user.value?.let { SavedData.saveList(it.id, list) }
+        return list.toListDetails()
+    }
+
+    internal suspend fun savedList(id: String): ListDetails? {
+        val user = Session.user.value ?: return null
+        return SavedData.list(user.id, id)?.toListDetails()
+    }
 
     // Throws ListNameTakenException when another of the user's lists has this name.
     internal suspend fun create(name: String, description: String, visibleToFriends: Boolean): CustomList =

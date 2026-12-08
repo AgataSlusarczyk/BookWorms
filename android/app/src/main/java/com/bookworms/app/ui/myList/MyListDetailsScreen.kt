@@ -30,9 +30,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
 import com.bookworms.app.data.LoadState
+import com.bookworms.app.data.isSavedCopy
 import com.bookworms.app.ui.components.AppTopBar
 import com.bookworms.app.ui.components.LoadFailedMessage
 import com.bookworms.app.ui.components.LoadingIndicator
+import com.bookworms.app.ui.components.OfflineBanner
 import com.bookworms.app.ui.components.mistedBackground
 import com.bookworms.app.ui.theme.BookWormsTheme
 import java.time.Instant
@@ -57,6 +59,8 @@ internal fun MyListDetailsScreen(
     var availableOnly by rememberSaveable { mutableStateOf(false) }
     val details = (list as? LoadState.Ready)?.data
     val books = sort.apply(details?.books.orEmpty()).onlyAvailable(availableOnly)
+    // The copy saved on the phone is only to look at – no editing or adding books until the server answers.
+    val canChange = details != null && !list.isSavedCopy
 
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -65,7 +69,7 @@ internal fun MyListDetailsScreen(
         topBar = {
             AppTopBar(title = title ?: details?.name.orEmpty(), onBackClick = onBackClick) {
                 // Only once the list is here – the form starts with its name and books.
-                if (details != null && onEditClick != null) {
+                if (canChange && onEditClick != null) {
                     IconButton(onClick = onEditClick) {
                         Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.edit_list_title))
                     }
@@ -73,7 +77,7 @@ internal fun MyListDetailsScreen(
             }
         },
         floatingActionButton = {
-            if (details != null && onAddBooksClick != null) {
+            if (canChange && onAddBooksClick != null) {
                 ExtendedFloatingActionButton(
                     onClick = onAddBooksClick,
                     icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
@@ -98,6 +102,7 @@ internal fun MyListDetailsScreen(
                     LoadFailedMessage(stringResource(R.string.load_list_failed), onRetryClick = onRetryClick)
                 }
                 is LoadState.Ready -> {
+                    if (list.isSavedCopy) item { OfflineBanner(onRetryClick, checking = list.checking) }
                     // On the user's own list: a reminder that friends can see it.
                     if (onEditClick != null && list.data.visibleToFriends) {
                         item {

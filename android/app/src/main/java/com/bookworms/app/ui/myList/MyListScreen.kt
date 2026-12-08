@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
 import com.bookworms.app.data.LoadState
 import com.bookworms.app.data.ReadingYear
+import com.bookworms.app.data.isSavedCopy
 import com.bookworms.app.ui.components.*
 import com.bookworms.app.ui.theme.BookWormsTheme
 import com.bookworms.app.ui.theme.BrandBlue
@@ -90,6 +91,16 @@ internal fun MyListsScreen(
                 .padding(padding)
                 .fillMaxSize()
         ) {
+            // Shelves or lists from the copy saved on the phone: only to look at until the server answers.
+            val savedCopy = shelves.isSavedCopy || customLists.isSavedCopy
+            if (savedCopy) {
+                item {
+                    OfflineBanner(
+                        onRetryClick,
+                        checking = (shelves as? LoadState.Ready)?.checking == true || (customLists as? LoadState.Ready)?.checking == true,
+                    )
+                }
+            }
             item {
                 SegmentedTabs(
                     tabs = Shelf.entries.map { stringResource(it.label) },
@@ -131,8 +142,8 @@ internal fun MyListsScreen(
                 }
             }
 
-            item { CustomListsHeader(onCreateListClick) }
-            item { CustomListsRow(customLists, onListClick = onListClick, onCreateListClick = onCreateListClick) }
+            item { CustomListsHeader(onCreateListClick, enabled = !savedCopy) }
+            item { CustomListsRow(customLists, onListClick = onListClick, onCreateListClick = onCreateListClick, canCreate = !savedCopy) }
 
             item { HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 4.dp)) }
 
@@ -151,11 +162,12 @@ private fun ListCard(onClick: (() -> Unit)? = null, content: @Composable ColumnS
 
 // "Your lists" with "+ New list" on the right – always in the same place, however many lists there are.
 @Composable
-private fun CustomListsHeader(onCreateListClick: () -> Unit) {
+private fun CustomListsHeader(onCreateListClick: () -> Unit, enabled: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
         SectionHeader(stringResource(R.string.custom_lists), Modifier.weight(1f))
         OutlinedButton(
             onClick = onCreateListClick,
+            enabled = enabled,
             shape = ButtonShape,
             contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier.height(32.dp),
@@ -170,9 +182,16 @@ private fun CustomListsHeader(onCreateListClick: () -> Unit) {
 // Lists the user made themselves, side by side. With none yet, a dashed card says what lists are for
 // and makes the first one. While they load (or when they can't), nothing – the shelves above already say what's wrong.
 @Composable
-private fun CustomListsRow(lists: LoadState<List<CustomList>>, onListClick: (String) -> Unit, onCreateListClick: () -> Unit) {
+private fun CustomListsRow(
+    lists: LoadState<List<CustomList>>,
+    onListClick: (String) -> Unit,
+    onCreateListClick: () -> Unit,
+    // false without the server – nothing can be made then.
+    canCreate: Boolean,
+) {
     if (lists !is LoadState.Ready) return
     if (lists.data.isEmpty()) {
+        if (!canCreate) return
         FirstListCard(onCreateListClick)
         return
     }
