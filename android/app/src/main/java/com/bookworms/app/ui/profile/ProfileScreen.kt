@@ -1,5 +1,8 @@
 package com.bookworms.app.ui.profile
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
+import com.bookworms.app.data.ExportFormat
 import com.bookworms.app.ui.components.AppBottomBar
 import com.bookworms.app.ui.components.AppCard
 import com.bookworms.app.ui.components.AppTopBar
@@ -45,6 +49,14 @@ fun ProfileScreen(
     onLogoutClick: () -> Unit = {},
     // Full address of the photo on the server, or null when there's none.
     photoUrl: String? = null,
+    // true while Export data downloads the file.
+    exporting: Boolean = false,
+    // The user picked where to save the file (target) – now it can be downloaded there.
+    onExport: (format: ExportFormat, target: Uri) -> Unit = { _, _ -> },
+    // true while Import data sends the file.
+    importing: Boolean = false,
+    // The user picked a file and said yes – now it can be sent.
+    onImport: (source: Uri) -> Unit = {},
 ) {
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -102,7 +114,8 @@ fun ProfileScreen(
                 )
             }
             item { ProfileMenuItem(R.drawable.ic_lock, stringResource(R.string.menu_change_password), onClick = onChangePasswordClick) }
-            item { ExportDataItem() }
+            item { ExportDataItem(exporting = exporting, onExport = onExport) }
+            item { ImportDataItem(importing = importing, onImport = onImport) }
 
             item {
                 TextButton(
@@ -170,12 +183,25 @@ private fun ProfileMenuRow(
     }
 }
 
-// "Export data" opens right here in the card: pick JSON or CSV, then download.
+// "Export data" opens right here in the card: pick JSON or CSV, then Download asks the system where to save the file.
 @Composable
-private fun ExportDataItem() {
+private fun ExportDataItem(
+    exporting: Boolean = false,
+    onExport: (ExportFormat, Uri) -> Unit = { _, _ -> },
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var formatIndex by rememberSaveable { mutableIntStateOf(0) }
-    val formats = listOf(stringResource(R.string.format_json), stringResource(R.string.format_csv))
+    val formats = ExportFormat.entries
+    val format = formats[formatIndex]
+
+    // The system's "Save as" (no permission needed): the user picks the folder, e.g. Downloads or Google Drive.
+    // One for each format, because the type of file is set up front. null = they closed it without saving.
+    val saveJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.JSON.mimeType)) { uri ->
+        if (uri != null) onExport(ExportFormat.JSON, uri)
+    }
+    val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportFormat.CSV.mimeType)) { uri ->
+        if (uri != null) onExport(ExportFormat.CSV, uri)
+    }
 
     // No onClick on the card itself – only the top row opens and closes it,
     // so tapping the buttons inside doesn't close it by accident.
@@ -183,26 +209,86 @@ private fun ExportDataItem() {
         ProfileMenuRow(
             iconResId = R.drawable.ic_download,
             title = stringResource(R.string.menu_export_data),
-            subText = if (expanded) null else "JSON/CSV",
+            subText = if (expanded) null else stringResource(R.string.export_formats),
             expanded = expanded,
             modifier = Modifier.clickable { expanded = !expanded },
         )
         if (expanded) {
             HorizontalDivider(color = CardBorder)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(16.dp)) {
-                SegmentedTabs(tabs = formats, selectedIndex = formatIndex, onSelect = { formatIndex = it })
+                SegmentedTabs(
+                    tabs = listOf(stringResource(R.string.format_json), stringResource(R.string.format_csv)),
+                    selectedIndex = formatIndex,
+                    onSelect = { formatIndex = it },
+                )
+                Text(
+                    stringResource(if (format == ExportFormat.JSON) R.string.export_json_hint else R.string.export_csv_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Button(
-                    // TODO: ask the server for the file in the chosen format.
-                    onClick = { expanded = false },
+                    onClick = {
+                        val launcher = if (format == ExportFormat.JSON) saveJson else saveCsv
+                        launcher.launch(format.fileName())
+                    },
+                    enabled = !exporting,
                     shape = ButtonShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
                 ) {
-                    Text(stringResource(R.string.action_download))
+                    if (exporting) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = LocalContentColor.current,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        Text(stringResource(R.string.action_download))
+                    }
                 }
             }
         }
+    }
+}
+
+// "Import data": pick a JSON file from Export data, say yes, and what's new in it is added to the account.
+@Composable
+private fun ImportDataItem(
+    importing: Boolean = false,
+    onImport: (Uri) -> Unit = {},
+) {
+    // The file waiting for the user's yes. Kept as text, so it survives turning the phone.
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // The system's file picker. Some places (e.g. Google Drive) call a .json file just "binary", so both types are allowed.
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) picked = uri.toString()
+    }
+
+    AppCard(onClick = if (importing) null else ({ pickFile.launch(arrayOf("application/json", "application/octet-stream")) })) {
+        ProfileMenuRow(
+            iconResId = R.drawable.ic_upload,
+            title = stringResource(R.string.menu_import_data),
+            subText = stringResource(if (importing) R.string.import_in_progress else R.string.import_hint),
+        )
+    }
+
+    picked?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text(stringResource(R.string.import_confirm_title)) },
+            text = { Text(stringResource(R.string.import_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    picked = null
+                    onImport(Uri.parse(uri))
+                }) { Text(stringResource(R.string.import_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { picked = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }
 

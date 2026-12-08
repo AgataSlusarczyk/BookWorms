@@ -99,6 +99,7 @@ import com.bookworms.app.ui.profile.ChangePasswordScreen
 import com.bookworms.app.ui.profile.EditProfileError
 import com.bookworms.app.ui.profile.EditProfileScreen
 import com.bookworms.app.ui.profile.EditProfileViewModel
+import com.bookworms.app.ui.profile.ProfileMessage
 import com.bookworms.app.ui.profile.ProfileScreen
 import com.bookworms.app.ui.profile.ProfileViewModel
 import com.bookworms.app.ui.scan.ScanIsbnScreen
@@ -441,8 +442,28 @@ fun AppNavigation() {
         composable(Routes.PROFILE) {
             val viewModel: ProfileViewModel = viewModel()
             val booksCount by viewModel.booksCount.collectAsState()
+            val exporting by viewModel.exporting.collectAsState()
+            val importing by viewModel.importing.collectAsState()
+            val context = LocalContext.current
             // Runs each time Profile shows up again, e.g. after coming back from My books.
             LaunchedEffect(Unit) { viewModel.refresh() }
+            LaunchedEffect(viewModel) {
+                viewModel.messages.collect { message ->
+                    val text = when (message) {
+                        is ProfileMessage.Text -> context.getString(message.text)
+                        is ProfileMessage.Imported -> listOfNotNull(
+                            if (message.added == 0) {
+                                context.getString(R.string.import_nothing_new)
+                            } else {
+                                context.resources.getQuantityString(R.plurals.import_done, message.added, message.added)
+                            },
+                            message.skipped.takeIf { it > 0 }
+                                ?.let { context.resources.getQuantityString(R.plurals.import_skipped, it, it) },
+                        ).joinToString(" ")
+                    }
+                    Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                }
+            }
 
             ProfileScreen(
                 userName = user?.name.orEmpty(),
@@ -455,6 +476,10 @@ fun AppNavigation() {
                 photoUrl = user?.photoUrl,
                 onEditProfileClick = { navController.navigate(Routes.EDIT_PROFILE) },
                 onChangePasswordClick = { navController.navigate(Routes.CHANGE_PASSWORD) },
+                exporting = exporting,
+                onExport = { format, target -> viewModel.export(format, context.contentResolver, target) },
+                importing = importing,
+                onImport = { source -> viewModel.importData(context.contentResolver, source) },
                 onLogoutClick = {
                     AuthRepository().logout()
                     navController.navigate(Routes.LOGIN) {
