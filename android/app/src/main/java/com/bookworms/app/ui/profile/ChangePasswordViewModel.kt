@@ -13,9 +13,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
+enum class ChangePasswordError {
+    WrongCurrentPassword,
+    InvalidNewPassword,
+    ServerUnreachable,
+}
+
 data class ChangePasswordUiState(
     val saving: Boolean = false,
-    val error: String? = null,
+    val error: ChangePasswordError? = null,
     val saved: Boolean = false,
 )
 
@@ -36,10 +42,15 @@ class ChangePasswordViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                if (e.code() == 400) "Current password is incorrect" else "Could not change password (${e.code()})"
+                val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull().orEmpty()
+                when {
+                    e.code() == 400 && "WRONG_PASSWORD" in body -> ChangePasswordError.WrongCurrentPassword
+                    e.code() == 400 -> ChangePasswordError.InvalidNewPassword
+                    else -> ChangePasswordError.ServerUnreachable
+                }
             } catch (e: Exception) {
                 Log.w("BookWorms", "Changing password failed", e)
-                "Could not connect to server"
+                ChangePasswordError.ServerUnreachable
             }
             _state.update { it.copy(saving = false, error = error, saved = error == null) }
         }

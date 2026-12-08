@@ -52,6 +52,12 @@ fun ForgotPasswordScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val errorText = when (state.error) {
+        ForgotPasswordError.InvalidResetCode -> stringResource(R.string.error_invalid_reset_code)
+        ForgotPasswordError.ServerUnreachable -> stringResource(R.string.error_server_unreachable)
+        null -> null
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -81,9 +87,9 @@ fun ForgotPasswordScreen(
                 )
             }
 
-            if (state.error != null) {
+            if (errorText != null) {
                 Spacer(Modifier.height(12.dp))
-                Text(state.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(errorText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
 
             Spacer(Modifier.height(24.dp))
@@ -116,12 +122,12 @@ fun ForgotPasswordScreen(
             var repeatVisible by rememberSaveable { mutableStateOf(false) }
 
             Text(
-                text = "Enter the 6-digit reset code (check server logs) and your new password for ${state.email.trim()}.",
+                text = stringResource(R.string.reset_code_instructions, state.email.trim()),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(16.dp))
 
-            LabeledField(label = "Reset code") {
+            LabeledField(label = stringResource(R.string.reset_code_label)) {
                 OutlinedTextField(
                     value = state.code,
                     onValueChange = onCodeChange,
@@ -168,9 +174,9 @@ fun ForgotPasswordScreen(
                 )
             }
 
-            if (state.error != null) {
+            if (errorText != null) {
                 Spacer(Modifier.height(12.dp))
-                Text(state.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(errorText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
 
             Spacer(Modifier.height(20.dp))

@@ -108,6 +108,7 @@ import com.bookworms.app.ui.loans.LoansViewModel
 import com.bookworms.app.ui.notifications.NotificationType
 import com.bookworms.app.ui.notifications.NotificationsScreen
 import com.bookworms.app.ui.notifications.NotificationsViewModel
+import com.bookworms.app.ui.profile.ChangePasswordError
 import com.bookworms.app.ui.profile.ChangePasswordScreen
 import com.bookworms.app.ui.profile.ChangePasswordViewModel
 import com.bookworms.app.ui.profile.EditProfileError
@@ -358,7 +359,7 @@ fun AppNavigation() {
 
             LaunchedEffect(state.resetDone) {
                 if (state.resetDone) {
-                    Toast.makeText(context, "Password reset! You can now log in.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, R.string.password_reset_success, Toast.LENGTH_LONG).show()
                     navController.popBackStack()
                 }
             }
@@ -915,7 +916,7 @@ fun AppNavigation() {
 
             LaunchedEffect(state.saved) {
                 if (state.saved) {
-                    Toast.makeText(context, "Password changed", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.password_changed, Toast.LENGTH_SHORT).show()
                     navController.popBackStack()
                 }
             }
@@ -924,7 +925,12 @@ fun AppNavigation() {
                 onSaveClick = viewModel::changePassword,
                 onBackClick = { navController.popBackStack() },
                 saving = state.saving,
-                errorMessage = state.error,
+                errorMessage = when (state.error) {
+                    ChangePasswordError.WrongCurrentPassword -> stringResource(R.string.error_wrong_current_password)
+                    ChangePasswordError.InvalidNewPassword -> stringResource(R.string.error_change_password_invalid)
+                    ChangePasswordError.ServerUnreachable -> stringResource(R.string.error_server_unreachable)
+                    null -> null
+                },
                 onFieldChange = viewModel::clearError,
             )
         }

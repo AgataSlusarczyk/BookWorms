@@ -14,6 +14,7 @@ import com.bookworms.server.users.dto.toResponse
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpStatus
+import org.springframework.mail.MailException
 import org.springframework.mail.SimpleMailMessage
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.password.PasswordEncoder
@@ -38,7 +39,11 @@ class AuthService(
 	private val random = SecureRandom()
 	private val resetCodes = ConcurrentHashMap<String, ResetEntry>()
 
-	private data class ResetEntry(val code: String, val expiresAt: Instant)
+	private data class ResetEntry(
+		val code: String,
+		val expiresAt: Instant,
+		val failedAttempts: Int = 0,
+	)
 
 	@Transactional
 	fun register(request: RegisterRequest): User {
@@ -82,8 +87,6 @@ class AuthService(
 		val code = String.format("%06d", random.nextInt(1_000_000))
 		resetCodes[email] = ResetEntry(code, Instant.now().plus(Duration.ofMinutes(15)))
 
-		logger.info("PASSWORD RESET CODE for {}: {}", email, code)
-
 		val message = SimpleMailMessage().apply {
 			from = fromEmail
 			setTo(email)
@@ -96,21 +99,44 @@ class AuthService(
 				This code is valid for 15 minutes. If you didn't request a password reset, you can ignore this email.
 			""".trimIndent()
 		}
-		mailSender.send(message)
+		try {
+			mailSender.send(message)
+		} catch (e: MailException) {
+			resetCodes.remove(email)
+			logger.error("Failed to send password reset email", e)
+		}
 	}
 
 	@Transactional
 	fun resetPassword(request: ResetPasswordRequest) {
 		val email = request.email.trim().lowercase()
 		val entry = resetCodes[email]
-		if (entry == null || entry.code != request.code.trim() || Instant.now().isAfter(entry.expiresAt)) {
+			?: throw ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", "Invalid or expired reset code")
+
+		if (Instant.now().isAfter(entry.expiresAt)) {
+			resetCodes.remove(email)
 			throw ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", "Invalid or expired reset code")
 		}
+
+		if (entry.code != request.code.trim()) {
+			val attempts = entry.failedAttempts + 1
+			if (attempts >= MAX_RESET_ATTEMPTS) {
+				resetCodes.remove(email)
+			} else {
+				resetCodes[email] = entry.copy(failedAttempts = attempts)
+			}
+			throw ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", "Invalid or expired reset code")
+		}
+
 		val user = userRepository.findByEmail(email)
 			?: throw ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", "Invalid or expired reset code")
 
 		user.passwordHash = passwordEncoder.encode(request.newPassword)!!
 		resetCodes.remove(email)
+	}
+
+	private companion object {
+		const val MAX_RESET_ATTEMPTS = 5
 	}
 }
 

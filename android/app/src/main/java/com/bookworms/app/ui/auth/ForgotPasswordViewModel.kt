@@ -14,6 +14,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
+enum class ForgotPasswordError {
+    InvalidResetCode,
+    ServerUnreachable,
+}
+
 data class ForgotPasswordUiState(
     val email: String = "",
     val code: String = "",
@@ -21,7 +26,7 @@ data class ForgotPasswordUiState(
     val repeatPassword: String = "",
     val codeSent: Boolean = false,
     val loading: Boolean = false,
-    val error: String? = null,
+    val error: ForgotPasswordError? = null,
     val resetDone: Boolean = false,
 ) {
     val canSendCode: Boolean get() = isValidEmail(email) && !loading
@@ -55,7 +60,7 @@ class ForgotPasswordViewModel : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 Log.w("BookWorms", "Forgot password failed", e)
-                "Could not connect to server"
+                ForgotPasswordError.ServerUnreachable
             }
             _state.update { it.copy(loading = false, error = error, codeSent = error == null) }
         }
@@ -78,10 +83,10 @@ class ForgotPasswordViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                if (e.code() == 400) "Invalid or expired reset code" else "Could not reset password (${e.code()})"
+                if (e.code() == 400) ForgotPasswordError.InvalidResetCode else ForgotPasswordError.ServerUnreachable
             } catch (e: Exception) {
                 Log.w("BookWorms", "Reset password failed", e)
-                "Could not connect to server"
+                ForgotPasswordError.ServerUnreachable
             }
             _state.update { it.copy(loading = false, error = error, resetDone = error == null) }
         }

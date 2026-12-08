@@ -20,7 +20,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Our server. 10.0.2.2 is the computer the emulator runs on.
-        buildConfigField("String", "API_BASE_URL", "\"http://127.0.0.1:8080/\"")
+        buildConfigField("String", "API_BASE_URL", "\"http://192.168.137.1:8080/\"")
     }
 
     buildTypes {

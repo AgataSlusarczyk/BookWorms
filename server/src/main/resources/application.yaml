@@ -19,7 +19,7 @@ spring:
     host: smtp.gmail.com
     port: 587
     username: projekt.fas.io@gmail.com
-    password: ${MAIL_PASSWORD:gfdtbxqwlqqdeaup}
+    password: ${MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
