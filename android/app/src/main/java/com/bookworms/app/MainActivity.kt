@@ -8,10 +8,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.bookworms.app.ui.navigation.AppNavigation
+import com.bookworms.app.ui.start.StartScreen
 import com.bookworms.app.ui.theme.BookWormsTheme
 
 class MainActivity : ComponentActivity() {
@@ -27,7 +32,9 @@ class MainActivity : ComponentActivity() {
         askForLocalNetworkInDebug()
         setContent {
             BookWormsTheme {
-                AppNavigation()
+                // The start screen once per opening of the app – not again after turning the phone.
+                var started by rememberSaveable { mutableStateOf(false) }
+                if (started) AppNavigation() else StartScreen(onReady = { started = true })
             }
         }
     }

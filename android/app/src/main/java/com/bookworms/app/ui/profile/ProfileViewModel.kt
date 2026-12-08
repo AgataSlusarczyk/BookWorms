@@ -49,7 +49,17 @@ class ProfileViewModel(
             stats.stats().years.firstOrNull { it.year == thisYear }?.total ?: 0
         }
         update(_friendsCount, "Counting friends") { friends.getFriends().size }
-        update(_books, "Loading profile books") { profileBooks.mine() }
+        viewModelScope.launch {
+            try {
+                _books.value = profileBooks.mine()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Without the server: the books saved on the phone, unless fresher ones are on the screen already.
+                Log.w("BookWorms", "Loading profile books failed", e)
+                if (_books.value == null) _books.value = profileBooks.savedMine()
+            }
+        }
         // The name, photo and admin role as the server has them – they may have changed on another phone or by an admin.
         viewModelScope.launch {
             try {

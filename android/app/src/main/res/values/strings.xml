@@ -263,6 +263,8 @@
     <string name="notifications_title">Notifications</string>
     <string name="my_lists_title">My lists</string>
     <string name="profile_title">Profile</string>
+    <string name="start_connecting">Connecting to the server…</string>
+    <string name="start_offline">Can\'t reach the server right now. You\'ll see what\'s saved on your phone.</string>
 
     <!-- Tabs -->
     <string name="tab_borrowing">Borrowing</string>

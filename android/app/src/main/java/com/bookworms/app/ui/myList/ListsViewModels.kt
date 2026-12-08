@@ -8,7 +8,7 @@ import com.bookworms.app.R
 import com.bookworms.app.data.ListNameTakenException
 import com.bookworms.app.data.ListsRepository
 import com.bookworms.app.data.LoadState
-import com.bookworms.app.data.load
+import com.bookworms.app.data.refreshWithSaved
 import com.bookworms.app.ui.browse.Book
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -26,12 +26,10 @@ internal class CustomListsViewModel(private val repository: ListsRepository = Li
     val lists: StateFlow<LoadState<List<CustomList>>> = _lists.asStateFlow()
 
     // Called each time the screen shows up, so a list made, changed or deleted elsewhere is right here.
-    // The lists already on screen stay while the fresh ones load.
+    // The lists already on screen stay while the fresh ones load. Without the server: the copy saved on the phone.
     fun refresh() {
-        if (_lists.value !is LoadState.Ready) _lists.value = LoadState.Loading
         viewModelScope.launch {
-            val fresh = load { repository.lists() }
-            if (fresh is LoadState.Ready || _lists.value !is LoadState.Ready) _lists.value = fresh
+            _lists.refreshWithSaved(saved = { repository.savedLists() }) { repository.lists() }
         }
     }
 }
@@ -128,11 +126,10 @@ internal class ListViewModel(
     }
 
     // The list already on screen stays while the fresh one loads, e.g. after a book's page was opened and closed.
+    // Without the server: the copy saved the last time it was opened, only to look at.
     fun refresh() {
-        if (_list.value !is LoadState.Ready) _list.value = LoadState.Loading
         viewModelScope.launch {
-            val fresh = load { repository.list(listId) }
-            if (fresh is LoadState.Ready || _list.value !is LoadState.Ready) _list.value = fresh
+            _list.refreshWithSaved(saved = { repository.savedList(listId) }) { repository.list(listId) }
         }
     }
 

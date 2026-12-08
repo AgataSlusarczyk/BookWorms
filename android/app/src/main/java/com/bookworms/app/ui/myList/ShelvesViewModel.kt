@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.bookworms.app.R
 import com.bookworms.app.data.LoadState
 import com.bookworms.app.data.ShelfRepository
-import com.bookworms.app.data.load
+import com.bookworms.app.data.refreshWithSaved
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -36,12 +36,10 @@ class ShelvesViewModel(
 
     // Called each time the screen shows up, e.g. after a heart was tapped on Book details.
     // The books already on the screen stay there while the new ones load, so it doesn't blink.
+    // Without the server: the copy saved on the phone, only to look at.
     fun refresh() {
-        if (_shelves.value !is LoadState.Ready) _shelves.value = LoadState.Loading
         viewModelScope.launch {
-            val fresh = load { repository.shelves() }
-            // A failed refresh keeps the books already shown.
-            if (fresh is LoadState.Ready || _shelves.value !is LoadState.Ready) _shelves.value = fresh
+            _shelves.refreshWithSaved(saved = { repository.savedShelves() }) { repository.shelves() }
         }
         viewModelScope.launch {
             change(onFailure = {}, quiet = true) { _visibleShelves.value = repository.visibleShelves() }

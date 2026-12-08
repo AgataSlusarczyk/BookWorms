@@ -37,8 +37,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
 import com.bookworms.app.data.LoadState
+import com.bookworms.app.data.isSavedCopy
 import com.bookworms.app.ui.components.LoadFailedMessage
 import com.bookworms.app.ui.components.LoadingIndicator
+import com.bookworms.app.ui.components.OfflineBanner
 import com.bookworms.app.ui.components.AppCard
 import com.bookworms.app.ui.components.AppTopBar
 import com.bookworms.app.ui.components.SectionHeader
@@ -86,6 +88,7 @@ internal fun ShelfScreen(
                     LoadFailedMessage(stringResource(R.string.load_shelves_failed), onRetryClick = onRetryClick)
                 }
                 is LoadState.Ready -> {
+                    if (shelves.isSavedCopy) item { OfflineBanner(onRetryClick, checking = shelves.checking) }
                     // Read is always on the friend profile, one book at a time can be hidden.
                     // The other shelves are shown or not as a whole.
                     if (shelf == Shelf.Read) {
@@ -123,7 +126,8 @@ internal fun ShelfScreen(
                 ShelfBookCard(
                     book,
                     onClick = { onBookClick(book.isbn) },
-                    onHiddenClick = if (shelf == Shelf.Read) { { onHiddenClick(book) } } else null,
+                    // The eye waits for the server – the copy saved on the phone is only to look at.
+                    onHiddenClick = if (shelf == Shelf.Read && !shelves.isSavedCopy) { { onHiddenClick(book) } } else null,
                 )
             }
         }
