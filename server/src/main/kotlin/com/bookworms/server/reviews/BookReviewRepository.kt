@@ -8,6 +8,9 @@ interface BookReviewRepository : JpaRepository<BookReview, UUID> {
 
 	fun findByBookIdAndUserId(bookId: UUID, userId: UUID): BookReview?
 
+	// Everything the user rated, the oldest first – for Export data. Hidden ones too: they're still theirs.
+	fun findByUserIdOrderByCreatedAtAsc(userId: UUID): List<BookReview>
+
 	// The newest first. Older ones aren't sent – nobody scrolls that far.
 	fun findTop100ByBookIdAndIsHiddenFalseOrderByUpdatedAtDesc(bookId: UUID): List<BookReview>
 

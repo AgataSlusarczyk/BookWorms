@@ -51,6 +51,11 @@ interface BookRepository : JpaRepository<Book, UUID> {
 	// Loads the genres too, because the details show them.
 	@EntityGraph(attributePaths = ["genres"])
 	fun findByIsbn(isbn: String): Book?
+	// A book without an ISBN, found by its title and author in any letter case – for Import data,
+	// so a book that's already in the catalog isn't added a second time.
+	fun findFirstByIsbnIsNullAndTitleIgnoreCaseAndAuthorsIgnoreCase(title: String, authors: String): Book?
+
+	fun findFirstByIsbnIsNullAndTitleIgnoreCaseAndAuthorsIsNull(title: String): Book?
 }
 
 interface GenreRepository : JpaRepository<Genre, UUID> {

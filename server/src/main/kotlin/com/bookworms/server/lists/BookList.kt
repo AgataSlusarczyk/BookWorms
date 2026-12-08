@@ -78,6 +78,9 @@ interface BookListRepository : JpaRepository<BookList, UUID> {
 	// The user's own lists (not Favorites), newest first. Deleted ones are left out.
 	fun findByOwnerIdAndTypeAndDeletedAtIsNullOrderByCreatedAtDesc(ownerId: UUID, type: ListType): List<BookList>
 
+	// All the user's lists, Favorites too, the oldest first – for Export data. Deleted ones are left out.
+	fun findByOwnerIdAndDeletedAtIsNullOrderByCreatedAtAsc(ownerId: UUID): List<BookList>
+
 	// Big and small letters count as the same. Favorites counts too – the database doesn't allow that name twice either.
 	fun existsByOwnerIdAndDeletedAtIsNullAndNameIgnoreCase(ownerId: UUID, name: String): Boolean
 }

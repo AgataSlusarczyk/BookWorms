@@ -26,4 +26,11 @@ interface BorrowingRepository : JpaRepository<Borrowing, UUID> {
 	// "Lent": my books other people have.
 	@EntityGraph(attributePaths = ["copy", "copy.book"])
 	fun findByCopyOwnerIdAndStatusNotOrderByDueDateAsc(ownerId: UUID, status: BorrowingStatus): List<Borrowing>
+
+	// For Export data: every loan, the returned ones too, the oldest first.
+	@EntityGraph(attributePaths = ["copy", "copy.book"])
+	fun findByBorrowerIdOrderByCreatedAtAsc(borrowerId: UUID): List<Borrowing>
+
+	@EntityGraph(attributePaths = ["copy", "copy.book"])
+	fun findByCopyOwnerIdOrderByCreatedAtAsc(ownerId: UUID): List<Borrowing>
 }
