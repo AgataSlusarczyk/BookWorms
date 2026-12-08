@@ -2,11 +2,13 @@ package com.bookworms.server.users
 
 import com.bookworms.server.auth.EmailAlreadyTakenException
 import com.bookworms.server.common.ApiException
+import com.bookworms.server.users.dto.ChangePasswordRequest
 import com.bookworms.server.users.dto.UpdateProfileRequest
 import com.bookworms.server.users.dto.UserResponse
 import com.bookworms.server.users.dto.toResponse
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.HttpStatus
+import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.io.InputStream
@@ -19,6 +21,7 @@ const val USERNAME_PATTERN = "[A-Za-z0-9._]{3,20}"
 class UserService(
 	private val userRepository: UserRepository,
 	private val photoFiles: PhotoFiles,
+	private val passwordEncoder: PasswordEncoder,
 ) {
 
 	@Transactional(readOnly = true)
@@ -41,6 +44,15 @@ class UserService(
 		user.username = username
 		user.email = email
 		return user.toResponse()
+	}
+
+	@Transactional
+	fun changePassword(userId: UUID, request: ChangePasswordRequest) {
+		val user = user(userId)
+		if (!passwordEncoder.matches(request.currentPassword, user.passwordHash)) {
+			throw ApiException(HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Current password is incorrect")
+		}
+		user.passwordHash = passwordEncoder.encode(request.newPassword)!!
 	}
 
 	// A new profile photo replaces the old one, whose file is removed.

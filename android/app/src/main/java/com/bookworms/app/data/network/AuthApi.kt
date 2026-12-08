@@ -15,6 +15,12 @@ interface AuthApi {
     // Answers 401 (code INVALID_CREDENTIALS) for a wrong email or password.
     @POST("auth/login")
     suspend fun login(@Body request: LoginRequestDto): LoginResponseDto
+
+    @POST("auth/forgot-password")
+    suspend fun forgotPassword(@Body request: ForgotPasswordRequestDto)
+
+    @POST("auth/reset-password")
+    suspend fun resetPassword(@Body request: ResetPasswordRequestDto)
 }
 
 @Serializable
@@ -29,6 +35,18 @@ data class RegisterRequestDto(
 data class LoginRequestDto(
     val email: String,
     val password: String,
+)
+
+@Serializable
+data class ForgotPasswordRequestDto(
+    val email: String,
+)
+
+@Serializable
+data class ResetPasswordRequestDto(
+    val email: String,
+    val code: String,
+    val newPassword: String,
 )
 
 // token goes into the Authorization header of the next requests (see ApiClient).
