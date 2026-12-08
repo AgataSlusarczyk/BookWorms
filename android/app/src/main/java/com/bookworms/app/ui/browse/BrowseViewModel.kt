@@ -16,8 +16,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 
 // Search in the public catalog on the server. Kept here, so turning the phone doesn't search again.
+// libraryWhenEmpty: an empty search gives the user's Library (their books and their groups'), not the newest
+// books in the catalog – for picking books to put on a list. Needs logging in.
 @OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class BrowseViewModel(private val repository: BookRepository = BookRepository()) : ViewModel() {
+class BrowseViewModel(
+    private val libraryWhenEmpty: Boolean = false,
+    private val repository: BookRepository = BookRepository(),
+) : ViewModel() {
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -31,7 +36,11 @@ class BrowseViewModel(private val repository: BookRepository = BookRepository())
             // A new query cancels the request still running for the old one.
             .transformLatest { query ->
                 emit(LoadState.Loading)
-                emit(load { repository.search(query) })
+                emit(
+                    load {
+                        if (libraryWhenEmpty && query.isBlank()) repository.library(LibraryLimit) else repository.search(query)
+                    },
+                )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LoadState.Loading)
 
@@ -45,5 +54,6 @@ class BrowseViewModel(private val repository: BookRepository = BookRepository())
 
     private companion object {
         const val SearchDelayMillis = 300L
+        const val LibraryLimit = 100
     }
 }

@@ -124,7 +124,7 @@ class ExportService(
 				books[review.bookId]?.let {
 					ExportReview(
 						book = it,
-						stars = review.rating / 2.0,
+						stars = review.rating?.let { it / 2.0 },
 						content = review.content,
 						hasSpoilers = review.hasSpoilers,
 						hidden = review.isHidden,

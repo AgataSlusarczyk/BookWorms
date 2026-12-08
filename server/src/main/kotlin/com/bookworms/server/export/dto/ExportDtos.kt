@@ -95,8 +95,8 @@ data class ExportListBook(
 
 data class ExportReview(
 	val book: ExportBook,
-	// 1–5, with halves, e.g. 4.5.
-	val stars: Double,
+	// 1–5, with halves, e.g. 4.5. null = only a comment, no stars.
+	val stars: Double?,
 	val content: String?,
 	val hasSpoilers: Boolean,
 	// An admin hid it. It's still the user's, so it's in the file.

@@ -8,14 +8,17 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
-// Can the user borrow the book from someone in their groups?
-// AVAILABLE = at least one copy can be asked for right now.
+// Can the user read the book right away?
+// OWNED = they have their own copy at home (not lost, not lent to someone).
+// AVAILABLE = someone in their groups has a copy that can be asked for right now.
+// LENT_OUT = their own copy is lent to someone right now, and nobody in the groups has a free one.
 // BORROWED = none can, but at least one is lent out, so it comes back ("Notify me").
-enum class BookAvailability { AVAILABLE, BORROWED }
+enum class BookAvailability { OWNED, AVAILABLE, LENT_OUT, BORROWED }
 
-// The tag next to a book on the user's lists and on Want to read.
-// Only copies shown in the user's groups count – not the user's own, not removed, not lost.
-// A book nobody in the groups has, or only has as "not available", isn't in the answer at all.
+// The tag next to a book on the user's lists and on Want to read. The user's own copy comes first:
+// at home it's OWNED. Lent out, a free copy in the groups still wins – the user can read that one now.
+// Other copies count only when they're shown in the user's groups – not removed, not lost.
+// A book nobody has, or only has as "not available", isn't in the answer at all.
 @Service
 class BookAvailabilityService(
 	private val copyRepository: BookCopyRepository,
@@ -26,6 +29,28 @@ class BookAvailabilityService(
 
 	@Transactional(readOnly = true)
 	fun forBooks(userId: UUID, bookIds: Collection<UUID>): Map<UUID, BookAvailability> {
+		if (bookIds.isEmpty()) return emptyMap()
+		val (atHome, lentAway) = ownCopies(userId, bookIds)
+		val fromGroups = fromGroups(userId, bookIds - atHome)
+		val lent = (lentAway - atHome).filter { fromGroups[it] != BookAvailability.AVAILABLE }
+		return fromGroups + lent.associateWith { BookAvailability.LENT_OUT } + atHome.associateWith { BookAvailability.OWNED }
+	}
+
+	// The books the user has a copy of: first the ones with a copy at home, then the ones with a copy lent to someone.
+	// Lost copies don't count.
+	private fun ownCopies(userId: UUID, bookIds: Collection<UUID>): Pair<Set<UUID>, Set<UUID>> {
+		val ids = bookIds.toSet()
+		val mine = copyRepository.findByOwnerIdAndDeletedAtIsNullOrderByCreatedAtDesc(userId)
+			.filter { it.book.id in ids && it.availability != Availability.LOST }
+		if (mine.isEmpty()) return emptySet<UUID>() to emptySet()
+		val lentOut = borrowingRepository.findByCopy_IdInAndStatusNot(mine.map { it.id!! }, BorrowingStatus.RETURNED)
+			.map { it.copy.id!! }
+			.toSet()
+		val (away, home) = mine.partition { it.id in lentOut }
+		return home.map { it.book.id!! }.toSet() to away.map { it.book.id!! }.toSet()
+	}
+
+	private fun fromGroups(userId: UUID, bookIds: Collection<UUID>): Map<UUID, BookAvailability> {
 		if (bookIds.isEmpty()) return emptyMap()
 		val myGroups = memberRepository.findById_UserIdOrderByJoinedAtAsc(userId).map { it.id.groupId }.toSet()
 		if (myGroups.isEmpty()) return emptyMap()

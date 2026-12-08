@@ -208,23 +208,26 @@ class ImportService(
 
 		private fun importReview(entry: ImportReview) {
 			val book = book(entry.book)
-			val rating = (entry.stars * 2).roundToInt()
+			val rating = entry.stars?.let { (it * 2).roundToInt() }
 			val content = entry.content?.trim()?.ifEmpty { null }
 			// A review an admin hid isn't brought back – importing mustn't be a way around them.
-			if (book == null || entry.hidden || rating !in 2..10 || (content?.length ?: 0) > RateBookRequest.MAX_CONTENT) {
+			// Stars, a comment or both; neither is nothing to import.
+			if (book == null || entry.hidden || (rating == null && content == null) || (rating != null && rating !in 2..10) ||
+				(content?.length ?: 0) > RateBookRequest.MAX_CONTENT
+			) {
 				skipped++
 				return
 			}
 			val review = reviewRepository.findByBookIdAndUserId(book.id!!, userId)
 			when {
 				review == null -> {
-					reviewRepository.save(BookReview(book.id!!, userId, rating.toShort(), content, entry.hasSpoilers && content != null))
+					reviewRepository.save(BookReview(book.id!!, userId, rating?.toShort(), content, entry.hasSpoilers && content != null))
 					reviewsSaved++
 				}
 				// An admin hid the one in the account – it stays as it is.
 				review.isHidden || !isNewer(entry.updatedAt, review.updatedAt) -> alreadyThere++
 				else -> {
-					review.rating = rating.toShort()
+					review.rating = rating?.toShort()
 					review.content = content
 					review.hasSpoilers = entry.hasSpoilers && content != null
 					review.updatedAt = Instant.now()

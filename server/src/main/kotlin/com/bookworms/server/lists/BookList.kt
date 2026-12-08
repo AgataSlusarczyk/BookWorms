@@ -20,6 +20,7 @@ import java.util.UUID
 enum class ListType { CUSTOM, FAVORITES }
 
 // GROUPS = people in the chosen groups can see the list. Not used yet – every list is PRIVATE.
+// Friends are a separate switch: BookList.visibleToFriends.
 enum class ListVisibility { PRIVATE, GROUPS }
 
 // One of the user's lists of books.
@@ -40,6 +41,9 @@ class BookList(
 
 	@Enumerated(EnumType.STRING)
 	var visibility: ListVisibility = ListVisibility.PRIVATE
+
+	// "Visible to friends": the list is on the user's friend profile, under Lists. Off at first.
+	var visibleToFriends: Boolean = false
 
 	val createdAt: Instant = Instant.now()
 
@@ -92,6 +96,8 @@ interface BookListItemRepository : JpaRepository<BookListItem, BookListItemId> {
 
 	// The books on several lists at once.
 	fun findById_ListIdIn(listIds: Collection<UUID>): List<BookListItem>
+
+	fun countById_ListId(listId: UUID): Long
 
 	// 0 for an empty list.
 	@Query("select coalesce(max(i.position), 0) from BookListItem i where i.id.listId = :listId")

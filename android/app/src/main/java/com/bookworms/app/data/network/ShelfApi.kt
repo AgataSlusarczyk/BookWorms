@@ -24,6 +24,17 @@ interface ShelfApi {
     @DELETE("me/shelf/{bookId}/status")
     suspend fun removeStatus(@Path("bookId") bookId: String): ShelfStateDto
 
+    // "Hide from friends" for a book with a reading status. Without a status nothing changes.
+    @PUT("me/shelf/{bookId}/hidden")
+    suspend fun setHidden(@Path("bookId") bookId: String, @Body request: SetHiddenRequestDto): ShelfStateDto
+
+    // The shelves friends can see: FAVORITES, TO_READ, READING. Read is always visible, without hidden books.
+    @GET("me/shelf/visibility")
+    suspend fun visibility(): ShelfVisibilityDto
+
+    @PUT("me/shelf/visibility/{shelf}")
+    suspend fun setVisibility(@Path("shelf") shelf: String, @Body request: SetShelfVisibilityRequestDto): ShelfVisibilityDto
+
     @PUT("me/shelf/{bookId}/favorite")
     suspend fun addFavorite(@Path("bookId") bookId: String): ShelfStateDto
 
@@ -36,6 +47,7 @@ interface ShelfApi {
 data class ShelfStateDto(
     val status: String? = null,
     val favorite: Boolean = false,
+    val hiddenFromFriends: Boolean = false,
 )
 
 @Serializable
@@ -46,9 +58,28 @@ data class ShelfBookDto(
     val statusChangedAt: String? = null,
     val favorite: Boolean = false,
     val favoritedAt: String? = null,
+    // AVAILABLE or BORROWED in the user's groups. null = nobody there has it to lend.
+    val availability: String? = null,
+    // "Hide from friends" – shown on Read.
+    val hiddenFromFriends: Boolean = false,
 )
 
 @Serializable
 data class SetReadingStatusRequestDto(
     val status: String,
+)
+
+@Serializable
+data class SetHiddenRequestDto(
+    val hidden: Boolean,
+)
+
+@Serializable
+data class ShelfVisibilityDto(
+    val visibleToFriends: List<String> = emptyList(),
+)
+
+@Serializable
+data class SetShelfVisibilityRequestDto(
+    val visibleToFriends: Boolean,
 )

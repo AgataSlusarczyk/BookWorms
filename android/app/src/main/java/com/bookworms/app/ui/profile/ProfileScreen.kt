@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -15,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -24,6 +26,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.bookworms.app.R
 import com.bookworms.app.data.ExportFormat
+import com.bookworms.app.data.ProfileBook
 import com.bookworms.app.ui.components.AppBottomBar
 import com.bookworms.app.ui.components.AppCard
 import com.bookworms.app.ui.components.AppTopBar
@@ -33,17 +36,25 @@ import com.bookworms.app.ui.components.SegmentedTabs
 import com.bookworms.app.ui.components.mistedBackground
 import com.bookworms.app.ui.theme.BookWormsTheme
 import com.bookworms.app.ui.theme.CardBorder
+import java.time.Year
 
 @Composable
-fun ProfileScreen(
+internal fun ProfileScreen(
     userName: String,
-    userEmail: String,
-    // null = not known yet, so no number is shown.
+    username: String,
+    // The numbers under the name. null = not known yet, so a dash is shown.
     booksCount: Int? = null,
+    readThisYear: Int? = null,
+    friendsCount: Int? = null,
+    // "Books that made me". null = not known yet (or no server), so the section isn't there.
+    profileBooks: List<ProfileBook>? = null,
+    onBookClick: (isbn: String) -> Unit = {},
+    onEditProfileBooksClick: () -> Unit = {},
     onNavigate: (String) -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToMyBooks: () -> Unit = {},
     onNavigateToFriends: () -> Unit = {},
+    onNavigateToStats: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
     onChangePasswordClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
@@ -57,6 +68,9 @@ fun ProfileScreen(
     importing: Boolean = false,
     // The user picked a file and said yes – now it can be sent.
     onImport: (source: Uri) -> Unit = {},
+    // A system admin gets the admin panel at the top of the menu.
+    isAdmin: Boolean = false,
+    onAdminPanelClick: () -> Unit = {},
 ) {
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -73,30 +87,53 @@ fun ProfileScreen(
                 .fillMaxSize(),
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-                    ProfilePhoto(photo = photoUrl, size = 56.dp)
-                    Spacer(Modifier.width(16.dp))
-                    // weight(1f) pushes the pencil to the right edge.
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(userName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            userEmail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = onEditProfileClick) {
-                        Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.edit_profile_title))
-                    }
+                ProfileHeader(
+                    userName = userName,
+                    username = username,
+                    photoUrl = photoUrl,
+                    booksCount = booksCount,
+                    readThisYear = readThisYear,
+                    friendsCount = friendsCount,
+                    onEditProfileClick = onEditProfileClick,
+                    onBooksClick = onNavigateToMyBooks,
+                    onReadClick = onNavigateToStats,
+                    onFriendsClick = onNavigateToFriends,
+                )
+            }
+
+            if (profileBooks != null) {
+                item {
+                    ProfileBooksSection(
+                        title = stringResource(R.string.profile_books_title),
+                        books = profileBooks,
+                        onBookClick = onBookClick,
+                        onEditClick = onEditProfileBooksClick,
+                    )
                 }
             }
 
+            if (isAdmin) {
+                item {
+                    ProfileMenuItem(
+                        iconResId = R.drawable.ic_admin,
+                        title = stringResource(R.string.admin_panel_title),
+                        subText = stringResource(R.string.admin_panel_subtitle),
+                        onClick = onAdminPanelClick,
+                    )
+                }
+            }
             item {
                 ProfileMenuItem(
                     iconResId = R.drawable.ic_book,
                     title = stringResource(R.string.menu_my_books),
-                    trailingText = booksCount?.toString(),
                     onClick = onNavigateToMyBooks,
+                )
+            }
+            item {
+                ProfileMenuItem(
+                    iconResId = R.drawable.ic_stats,
+                    title = stringResource(R.string.stats_title),
+                    onClick = onNavigateToStats,
                 )
             }
             item {
@@ -130,6 +167,88 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+}
+
+// The photo, name and @username in the middle, the pencil in the corner,
+// and three numbers under them – each opens the screen it counts.
+@Composable
+private fun ProfileHeader(
+    userName: String,
+    username: String,
+    photoUrl: String?,
+    booksCount: Int?,
+    readThisYear: Int?,
+    friendsCount: Int?,
+    onEditProfileClick: () -> Unit,
+    onBooksClick: () -> Unit,
+    onReadClick: () -> Unit,
+    onFriendsClick: () -> Unit,
+) {
+    AppCard {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+            ) {
+                ProfilePhoto(photo = photoUrl, size = 72.dp)
+                Spacer(Modifier.height(4.dp))
+                Text(userName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.username_handle, username),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                ) {
+                    ProfileNumber(booksCount, stringResource(R.string.profile_books), onBooksClick, Modifier.weight(1f))
+                    ProfileNumber(
+                        readThisYear,
+                        stringResource(R.string.stats_read_in_year, Year.now().value),
+                        onReadClick,
+                        Modifier.weight(1f),
+                    )
+                    ProfileNumber(friendsCount, stringResource(R.string.menu_friends), onFriendsClick, Modifier.weight(1f))
+                }
+            }
+            IconButton(
+                onClick = onEditProfileClick,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.edit_profile_title))
+            }
+        }
+    }
+}
+
+// A big number with a small label under it. A dash until the number is known.
+@Composable
+private fun ProfileNumber(value: Int?, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+    ) {
+        Text(
+            text = value?.toString() ?: "–",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -296,6 +415,16 @@ private fun ImportDataItem(
 @Composable
 private fun ProfileScreenPreview() {
     BookWormsTheme {
-        ProfileScreen(userName = "Anna Kowalska", userEmail = "anna.kowalska@mail.com", booksCount = 24)
+        ProfileScreen(
+            userName = "Anna Kowalska",
+            username = "anna",
+            booksCount = 24,
+            readThisYear = 12,
+            friendsCount = 5,
+            profileBooks = listOf("Solaris", "Dune", "The Hobbit", "Lalka").mapIndexed { i, title ->
+                ProfileBook(bookId = "$i", isbn = "$i", title = title, author = "", coverUrl = null)
+            },
+            isAdmin = true,
+        )
     }
 }

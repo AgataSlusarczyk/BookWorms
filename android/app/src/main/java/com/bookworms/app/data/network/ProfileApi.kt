@@ -16,6 +16,10 @@ import retrofit2.http.Streaming
 // The logged-in user's own profile.
 interface ProfileApi {
 
+    // The logged-in user as the server sees them now, e.g. after an admin made them a system admin.
+    @GET("me")
+    suspend fun me(): UserDto
+
     // Sends all three fields, changed or not. Answers 409 with code EMAIL_TAKEN or USERNAME_TAKEN
     // when someone else already has them, and 400 when a field isn't accepted.
     @PUT("me")
@@ -42,6 +46,14 @@ interface ProfileApi {
     @Multipart
     @POST("me/import")
     suspend fun importData(@Part file: MultipartBody.Part): ImportResultDto
+
+    // "Books that made me", the first one first.
+    @GET("me/profile-books")
+    suspend fun profileBooks(): List<BookSummaryDto>
+
+    // Replaces them all. Up to 5, each once – otherwise 400.
+    @PUT("me/profile-books")
+    suspend fun setProfileBooks(@Body request: ProfileBooksRequestDto): List<BookSummaryDto>
 }
 
 // What Import data did. The server sends each part's count too; the app only needs the totals.
@@ -51,6 +63,9 @@ data class ImportResultDto(
     val alreadyThere: Int,
     val skipped: Int,
 )
+
+@Serializable
+data class ProfileBooksRequestDto(val bookIds: List<String>)
 
 @Serializable
 data class UpdateProfileRequestDto(

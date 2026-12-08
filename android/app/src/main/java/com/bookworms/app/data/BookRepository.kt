@@ -7,11 +7,14 @@ import com.bookworms.app.data.network.BookDetailsDto
 import com.bookworms.app.data.network.BookReviewsDto
 import com.bookworms.app.data.network.BookSummaryDto
 import com.bookworms.app.data.network.BooksApi
+import com.bookworms.app.data.network.CommentRequestDto
 import com.bookworms.app.data.network.CopiesApi
+import com.bookworms.app.data.network.GroupCommentDto
 import com.bookworms.app.data.network.RateBookRequestDto
 import com.bookworms.app.ui.book.BookComment
 import com.bookworms.app.ui.book.BookDetails
 import com.bookworms.app.ui.book.BookRatings
+import com.bookworms.app.ui.book.GroupDiscussion
 import com.bookworms.app.ui.browse.Book
 import com.bookworms.app.ui.library.BookForm
 import kotlinx.coroutines.async
@@ -35,8 +38,7 @@ class BookRepository(
     suspend fun library(limit: Int): List<Book> =
         api.library(limit).mapNotNull { it.toBook() }
 
-    // The book, its ratings, how many copies the user has and who in their groups has it, from the server.
-    // TODO: group discussions – the server doesn't send them yet, so they're empty.
+    // The book, its ratings and comments, how many copies the user has and who in their groups has it, from the server.
     suspend fun details(isbn: String): BookDetails = coroutineScope {
         val book = api.getBookByIsbn(isbn).toBookDetails(isbn)
         // Asked for at the same time, so the screen waits for the slowest one, not for all of them in a row.
@@ -46,6 +48,7 @@ class BookRepository(
         val own = async { if (loggedIn) copies.myCopies().filter { it.book.id == book.id } else emptyList() }
         val others = async { if (loggedIn) loans.bookCopies(book.id) else null }
         val shelfState = async { if (loggedIn) shelf.state(book.id) else ShelfState() }
+        val discussions = async { if (loggedIn) groupDiscussions(book.id) else emptyList() }
         val mine = own.await()
         val state = shelfState.await()
         book.withReviews(reviews.await())
@@ -54,8 +57,31 @@ class BookRepository(
                 myDescription = mine.firstNotNullOfOrNull { it.description },
                 isFavorite = state.favorite,
                 readingStatus = state.status,
+                groupDiscussions = discussions.await(),
             )
             .withCopies(others.await())
+    }
+
+    // Only the ratings again, e.g. after an admin hid one.
+    suspend fun reviews(bookId: String): BookReviews = api.getReviews(bookId).toBookReviews()
+
+    // What each of the user's groups says about the book, the group they joined first at the top.
+    suspend fun groupDiscussions(bookId: String): List<GroupDiscussion> =
+        api.groupComments(bookId).map { group ->
+            GroupDiscussion(
+                groupName = group.groupName,
+                groupId = group.groupId,
+                comments = group.comments.map { it.toBookComment() },
+            )
+        }
+
+    // My public comment – a new one, or the old one changed. Gives the ratings and comments after the change.
+    suspend fun comment(bookId: String, text: String, hasSpoilers: Boolean): BookReviews =
+        api.comment(bookId, CommentRequestDto(text, hasSpoilers)).toBookReviews()
+
+    // A comment in a group's discussion, or a reply to one (replyTo = the comment's id).
+    suspend fun groupComment(groupId: String, bookId: String, text: String, hasSpoilers: Boolean, replyTo: String?) {
+        api.postGroupComment(groupId, bookId, CommentRequestDto(text, hasSpoilers, parentId = replyTo))
     }
 
     // Only "Who has it" again, after the user asked for a copy or joined a queue.
@@ -90,6 +116,7 @@ private fun BookSummaryDto.toBook(): Book? = isbn?.let {
         author = authors.orEmpty(),
         year = publishedYear,
         coverUrl = serverUrl(coverUrl),
+        id = id,
     )
 }
 
@@ -101,8 +128,24 @@ fun BookDetails.withReviews(reviews: BookReviews) = copy(ratings = reviews.ratin
 fun BookDetails.withCopies(others: BookCopies?) =
     if (others == null) this else copy(groups = others.groups, copies = others.copies)
 
+private fun GroupCommentDto.toBookComment(): BookComment = BookComment(
+    id = id,
+    authorName = author.name,
+    authorPhotoUrl = serverUrl(author.photoUrl),
+    text = content,
+    daysAgo = daysSince(createdAt),
+    hasSpoilers = hasSpoilers,
+    replies = replies.map { it.toBookComment() },
+)
+
 private fun BookReviewsDto.toBookReviews() = BookReviews(
-    ratings = BookRatings(average = average, count = count, mine = myRating),
+    ratings = BookRatings(
+        average = average,
+        count = count,
+        mine = myRating,
+        myComment = myComment,
+        myCommentHasSpoilers = myCommentHasSpoilers,
+    ),
     comments = reviews.mapNotNull { review ->
         // Stars alone already count in the average – only ratings with words show up as comments.
         val text = review.content ?: return@mapNotNull null
@@ -130,6 +173,7 @@ private fun BookDetailsDto.toBookDetails(requestedIsbn: String) = BookDetails(
     author = authors.orEmpty(),
     year = publishedYear,
     pages = pageCount,
+    publisher = publisher,
     // The screen shows one genre.
     genre = genres.firstOrNull(),
     description = description,

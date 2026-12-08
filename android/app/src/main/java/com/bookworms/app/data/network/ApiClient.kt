@@ -1,6 +1,7 @@
 package com.bookworms.app.data.network
 
 import com.bookworms.app.BuildConfig
+import com.bookworms.app.data.ServerStatus
 import com.bookworms.app.data.auth.Session
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
@@ -17,17 +18,21 @@ object ApiClient {
     // Skips fields the app doesn't know yet, so a newer server doesn't break an older app.
     internal val json = Json { ignoreUnknownKeys = true }
 
-    // A switched-off server often doesn't say no – the phone just hears nothing. So after 5 seconds
+    // A switched-off server often doesn't say no – the phone just hears nothing. So after 3 seconds
     // without a connection we give up and show what's saved on the phone (OkHttp waits 10 by default).
+    // ServerStatus.guard remembers that, so the next screens don't wait again.
     private val http = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .addInterceptor(ServerStatus.guard)
         .addInterceptor(::withToken)
         .build()
 
     // For connections that stay open, like the group chat's live stream. The server sends something
     // every 20 seconds, so a minute of silence means the connection is dead and the app opens a new one.
-    // Built from http, so it sends the token too and shares its connections.
+    // Built from http, so it sends the token too and shares its connections – but without the guard:
+    // a stream closing (e.g. the app went to the background) doesn't mean the server is gone.
     val streams: OkHttpClient = http.newBuilder()
+        .apply { interceptors().remove(ServerStatus.guard) }
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
@@ -44,8 +49,11 @@ object ApiClient {
     val loans: LoansApi = retrofit.create(LoansApi::class.java)
     val groups: GroupsApi = retrofit.create(GroupsApi::class.java)
     val shelf: ShelfApi = retrofit.create(ShelfApi::class.java)
+    val lists: ListsApi = retrofit.create(ListsApi::class.java)
     val friends: FriendsApi = retrofit.create(FriendsApi::class.java)
     val notifications: NotificationsApi = retrofit.create(NotificationsApi::class.java)
+    val admin: AdminApi = retrofit.create(AdminApi::class.java)
+    val stats: StatsApi = retrofit.create(StatsApi::class.java)
 
     // Sends the login token with every request, so the server knows who asks.
     private fun withToken(chain: Interceptor.Chain): Response {

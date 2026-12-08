@@ -9,14 +9,16 @@ import jakarta.persistence.Table
 import java.time.Instant
 import java.util.UUID
 
-// One person's rating of one book, maybe with a few words. Everyone can read it, even without an account.
+// One person's rating of one book, a few words about it (the public comment), or both.
+// Everyone can read it, even without an account.
 @Entity
 @Table(name = "book_reviews")
 class BookReview(
 	val bookId: UUID,
 	val userId: UUID,
 	// Stars × 2 (2 = ★1 … 10 = ★5), so half stars can be added later without changing the table.
-	var rating: Short,
+	// null = only a comment, no stars.
+	var rating: Short?,
 	@field:Column(columnDefinition = "text")
 	var content: String? = null,
 	var hasSpoilers: Boolean = false,

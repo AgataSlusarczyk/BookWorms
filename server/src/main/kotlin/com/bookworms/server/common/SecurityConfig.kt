@@ -1,6 +1,7 @@
 package com.bookworms.server.common
 
 import com.bookworms.server.auth.JwtProperties
+import com.bookworms.server.users.UserRepository
 import com.nimbusds.jose.jwk.source.ImmutableSecret
 import jakarta.servlet.DispatcherType
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -15,6 +16,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtEncoder
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
@@ -24,7 +26,7 @@ import javax.crypto.spec.SecretKeySpec
 class SecurityConfig {
 
 	@Bean
-	fun securityFilterChain(http: HttpSecurity): SecurityFilterChain =
+	fun securityFilterChain(http: HttpSecurity, userRepository: UserRepository): SecurityFilterChain =
 		http
 			.csrf { it.disable() }
 			.sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
@@ -35,6 +37,8 @@ class SecurityConfig {
 				it.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 				// Who in my groups has a book – only for group members, so it's checked before the public catalog below.
 				it.requestMatchers(HttpMethod.GET, "/books/*/copies").authenticated()
+				// What my groups say about a book – only for their members, too.
+				it.requestMatchers(HttpMethod.GET, "/books/*/group-comments").authenticated()
 				// The public catalog: people browse books before they have an account.
 				it.requestMatchers(HttpMethod.GET, "/books", "/books/**", "/covers/**").permitAll()
 				// Profile photos: image loaders on the phone don't send the token. The file names can't be guessed.
@@ -42,6 +46,8 @@ class SecurityConfig {
 				it.anyRequest().authenticated()
 			}
 			.oauth2ResourceServer { it.jwt { } }
+			// Right after the token is read, so a blocked user's token stops working at once.
+			.addFilterAfter(BlockedUserFilter(userRepository), BearerTokenAuthenticationFilter::class.java)
 			.build()
 
 	@Bean

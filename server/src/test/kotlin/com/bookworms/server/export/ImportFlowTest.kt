@@ -167,6 +167,29 @@ class ImportFlowTest(
 	}
 
 	@Test
+	fun `a comment without stars goes out and comes back without stars`() {
+		val dune = Regex(""""book":\{"id":"([^"]+)""").find(
+			post(agata, "/me/copies", """{"isbn": "9788381884850", "title": "Dune", "authors": "Frank Herbert"}""")
+				.andReturn().response.contentAsString,
+		)!!.groupValues[1]
+		put(agata, "/books/$dune/review/comment", """{"content": "Only words, no stars"}""")
+
+		val file = export(agata)
+		mockMvc.get("/me/export") { bearer(agata) }.andExpect {
+			jsonPath("$.reviews[?(@.book.title == 'Dune')].stars") { value(null as Any?) }
+			jsonPath("$.reviews[?(@.book.title == 'Dune')].content") { value("Only words, no stars") }
+		}
+
+		importFile(zosia, file).andExpect { jsonPath("$.reviewsSaved") { value(2) } }
+		mockMvc.get("/me/export") { bearer(zosia) }.andExpect {
+			jsonPath("$.reviews[?(@.book.title == 'Dune')].stars") { value(null as Any?) }
+			jsonPath("$.reviews[?(@.book.title == 'Dune')].content") { value("Only words, no stars") }
+		}
+		// Neither stars nor words – nothing to import.
+		importFile(zosia, exportFile(reviews = """[{"book": ${solarisJson()}}]""")).andExpect { jsonPath("$.skipped") { value(1) } }
+	}
+
+	@Test
 	fun `entries that can't be used are skipped, the rest is imported`() {
 		importFile(
 			zosia,

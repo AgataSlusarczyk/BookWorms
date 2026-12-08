@@ -55,7 +55,8 @@ data class ImportListBook(
 
 data class ImportReview(
 	val book: ImportBook,
-	val stars: Double,
+	// null = only a comment, no stars.
+	val stars: Double? = null,
 	val content: String? = null,
 	val hasSpoilers: Boolean = false,
 	val hidden: Boolean = false,
