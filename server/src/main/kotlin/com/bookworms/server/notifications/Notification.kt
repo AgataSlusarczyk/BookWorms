@@ -39,7 +39,7 @@ enum class NotificationType {
 	REQUEST_CANCELED, // request – the person who asked took it back
 	HANDOVER_CONFIRMED, // not used yet
 	RETURN_CONFIRMED, // borrowing – the owner marked the book as returned
-	RETURN_DUE, // not used yet
-	RETURN_OVERDUE, // not used yet
+	RETURN_DUE, // borrowing – the book should go back within 2 days (see ReturnReminders)
+	RETURN_OVERDUE, // borrowing – the due date has passed (see ReturnReminders)
 	COPY_AVAILABLE, // copy – a book I queued for is available again
 }

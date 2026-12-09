@@ -1,6 +1,7 @@
 package com.bookworms.server.loans
 
 import com.bookworms.server.TestcontainersConfiguration
+import com.bookworms.server.notifications.ReturnReminders
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -18,6 +19,8 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import java.time.Duration
+import java.time.Instant
 import kotlin.test.assertEquals
 
 // Asking, lending and giving back. Agata owns Solaris. Marek and Ola are in her group, Zosia isn't.
@@ -27,6 +30,7 @@ import kotlin.test.assertEquals
 class LoanFlowTest(
 	@Autowired private val mockMvc: MockMvc,
 	@Autowired private val jdbc: JdbcTemplate,
+	@Autowired private val reminders: ReturnReminders,
 ) {
 
 	private lateinit var agata: String
@@ -389,6 +393,62 @@ class LoanFlowTest(
 	}
 
 	@Test
+	fun `the borrower is reminded once, two days before the due date`() {
+		answer(agata, idOf(send(marek)), "accept")
+
+		// Lent for 14 days: on day 11 it's too early, on day 13 it's time – and only once.
+		reminders.send(inDays(11))
+		notifications(marek).andExpect { jsonPath("$[?(@.type == 'RETURN_DUE')]") { isEmpty() } }
+		reminders.send(inDays(13))
+		reminders.send(inDays(13))
+
+		notifications(marek).andExpect {
+			jsonPath("$.length()") { value(2) }
+			jsonPath("$[0].type") { value("RETURN_DUE") }
+			jsonPath("$[0].referenceId") { value(loanId(agata)) }
+			jsonPath("$[0].bookTitle") { value("Solaris") }
+			jsonPath("$[0].person.name") { value("Agata") }
+		}
+		// The owner isn't reminded.
+		notifications(agata).andExpect { jsonPath("$[?(@.type =~ /RETURN_.*/)]") { isEmpty() } }
+	}
+
+	@Test
+	fun `the borrower is told once when the due date has passed`() {
+		answer(agata, idOf(send(marek)), "accept")
+
+		reminders.send(inDays(13))
+		reminders.send(inDays(15))
+		reminders.send(inDays(20))
+
+		notifications(marek).andExpect { jsonPath("$[0].type") { value("RETURN_OVERDUE") } }
+		assertEquals(1, countOf(marek, "RETURN_OVERDUE"))
+		assertEquals(1, countOf(marek, "RETURN_DUE"))
+	}
+
+	@Test
+	fun `a loan first seen after its due date gets only the overdue notification`() {
+		answer(agata, idOf(send(marek)), "accept")
+
+		reminders.send(inDays(15))
+
+		notifications(marek).andExpect {
+			jsonPath("$[0].type") { value("RETURN_OVERDUE") }
+			jsonPath("$[?(@.type == 'RETURN_DUE')]") { isEmpty() }
+		}
+	}
+
+	@Test
+	fun `a book given back isn't reminded about`() {
+		answer(agata, idOf(send(marek)), "accept")
+		markReturned(agata, loanId(agata))
+
+		reminders.send(inDays(20))
+
+		notifications(marek).andExpect { jsonPath("$[?(@.type =~ /RETURN_(DUE|OVERDUE)/)]") { isEmpty() } }
+	}
+
+	@Test
 	fun `mark as read marks only my notifications`() {
 		answer(agata, idOf(send(marek)), "reject")
 
@@ -551,6 +611,11 @@ class LoanFlowTest(
 
 	private fun groupId(): String =
 		idOf(mockMvc.get("/me/groups") { bearer(agata) })
+
+	private fun inDays(days: Long): Instant = Instant.now().plus(Duration.ofDays(days))
+
+	private fun countOf(token: String, type: String): Int =
+		Regex(""""type":"$type"""").findAll(notifications(token).andReturn().response.contentAsString).count()
 
 	private fun notifications(token: String) =
 		mockMvc.get("/me/notifications") { bearer(token) }
