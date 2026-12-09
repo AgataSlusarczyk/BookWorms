@@ -18,5 +18,13 @@ services:
       timeout: 3s
       retries: 15
 
+  mailpit:
+    # A pretend mail server for development: emails sent by the server (e.g. password reset codes)
+    # don't go anywhere, they land in the inbox at http://localhost:8025.
+    image: 'axllent/mailpit:latest'
+    ports:
+      - '127.0.0.1:1025:1025' # SMTP – where the server sends emails
+      - '127.0.0.1:8025:8025' # web inbox
+
 volumes:
   postgres-data:

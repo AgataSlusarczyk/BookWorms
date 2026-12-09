@@ -32,7 +32,7 @@ class AuthService(
 	private val passwordEncoder: PasswordEncoder,
 	private val tokenService: TokenService,
 	private val mailSender: JavaMailSender,
-	@Value("\${spring.mail.username:projekt.fas.io@gmail.com}")
+	@Value("\${bookworms.mail.from}")
 	private val fromEmail: String,
 ) {
 
