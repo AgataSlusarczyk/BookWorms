@@ -730,7 +730,7 @@
     <string name="reset_code_instructions">Enter the 6-digit reset code sent to %1$s and choose your new password.</string>
     <string name="reset_code_label">Reset code</string>
     <string name="error_invalid_reset_code">Invalid or expired reset code</string>
-    <string name="error_wrong_current_password">Current password is incorrect</string>
+    <string name="error_wrong_current_password">Currentł password is incorrect</string>
     <string name="error_change_password_invalid">New password does not meet the requirements</string>
     <string name="password_changed">Password changed</string>
     <string name="password_reset_success">Password reset! You can now log in.</string>

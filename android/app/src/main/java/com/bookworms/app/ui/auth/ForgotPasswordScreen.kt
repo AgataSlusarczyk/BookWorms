@@ -52,7 +52,7 @@ fun ForgotPasswordScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-        val errorText = when (state.error) {
+    val errorText = when (state.error) {
         ForgotPasswordError.InvalidResetCode -> stringResource(R.string.error_invalid_reset_code)
         ForgotPasswordError.InvalidNewPassword -> stringResource(R.string.error_change_password_invalid)
         ForgotPasswordError.ServerError -> stringResource(R.string.error_something_went_wrong)
@@ -75,7 +75,10 @@ fun ForgotPasswordScreen(
         Spacer(Modifier.height(8.dp))
 
         if (!state.codeSent) {
-            Text(text = stringResource(R.string.reset_password_subtitle), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = stringResource(R.string.reset_password_subtitle),
+                style = MaterialTheme.typography.bodyMedium
+            )
             Spacer(Modifier.height(24.dp))
 
             LabeledField(label = stringResource(R.string.email_label)) {
@@ -85,14 +88,20 @@ fun ForgotPasswordScreen(
                     singleLine = true,
                     shape = FieldShape,
                     colors = authFieldColors(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email, imeAction = ImeAction.Send
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
             if (errorText != null) {
                 Spacer(Modifier.height(12.dp))
-                Text(errorText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    errorText,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
 
             Spacer(Modifier.height(24.dp))
@@ -101,10 +110,16 @@ fun ForgotPasswordScreen(
                 onClick = onSendCodeClick,
                 enabled = state.canSendCode,
                 shape = FieldShape,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
             ) {
                 if (state.loading) {
-                    CircularProgressIndicator(strokeWidth = 2.dp, color = LocalContentColor.current, modifier = Modifier.size(20.dp))
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = LocalContentColor.current,
+                        modifier = Modifier.size(20.dp)
+                    )
                 } else {
                     Text(stringResource(R.string.send_reset_link))
                 }
@@ -117,7 +132,10 @@ fun ForgotPasswordScreen(
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(text = stringResource(R.string.remember_password), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = stringResource(R.string.remember_password),
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 TextButton(onClick = onLoginClick) { Text(stringResource(R.string.login_button)) }
             }
         } else {
@@ -137,7 +155,9 @@ fun ForgotPasswordScreen(
                     singleLine = true,
                     shape = FieldShape,
                     colors = authFieldColors(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number, imeAction = ImeAction.Next
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -152,10 +172,16 @@ fun ForgotPasswordScreen(
                     shape = FieldShape,
                     colors = authFieldColors(),
                     visualTransformation = if (passVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = { PasswordVisibilityButton(passVisible) { passVisible = !passVisible } },
+                    trailingIcon = {
+                        PasswordVisibilityButton(passVisible) {
+                            passVisible = !passVisible
+                        }
+                    },
                     supportingText = { Text(stringResource(R.string.password_hint)) },
                     isError = state.newPassword.isNotEmpty() && !isStrongPassword(state.newPassword),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password, imeAction = ImeAction.Next
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -170,16 +196,26 @@ fun ForgotPasswordScreen(
                     shape = FieldShape,
                     colors = authFieldColors(),
                     visualTransformation = if (repeatVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = { PasswordVisibilityButton(repeatVisible) { repeatVisible = !repeatVisible } },
+                    trailingIcon = {
+                        PasswordVisibilityButton(repeatVisible) {
+                            repeatVisible = !repeatVisible
+                        }
+                    },
                     isError = state.repeatPassword.isNotEmpty() && state.repeatPassword != state.newPassword,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password, imeAction = ImeAction.Done
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
             if (errorText != null) {
                 Spacer(Modifier.height(12.dp))
-                Text(errorText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    errorText,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
 
             Spacer(Modifier.height(20.dp))
@@ -188,10 +224,16 @@ fun ForgotPasswordScreen(
                 onClick = onResetPasswordClick,
                 enabled = state.canReset,
                 shape = FieldShape,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
             ) {
                 if (state.loading) {
-                    CircularProgressIndicator(strokeWidth = 2.dp, color = LocalContentColor.current, modifier = Modifier.size(20.dp))
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = LocalContentColor.current,
+                        modifier = Modifier.size(20.dp)
+                    )
                 } else {
                     Text(stringResource(R.string.reset_password_title))
                 }
@@ -199,7 +241,9 @@ fun ForgotPasswordScreen(
 
             TextButton(
                 onClick = onUseDifferentEmailClick,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 8.dp),
             ) {
                 Text(stringResource(R.string.use_different_email))
             }
