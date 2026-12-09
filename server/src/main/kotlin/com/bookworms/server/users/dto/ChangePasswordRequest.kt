@@ -8,6 +8,6 @@ data class ChangePasswordRequest(
 	val currentPassword: String,
 
 	@NotBlank
-	@Size(min = 10, max = 100)
+	@Size(min = 10, max = 72)
 	val newPassword: String,
 )

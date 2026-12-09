@@ -15,7 +15,7 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
-  mail:
+   mail:
     host: smtp.gmail.com
     port: 587
     username: projekt.fas.io@gmail.com
@@ -26,6 +26,10 @@ spring:
           auth: true
           starttls:
             enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
 
 bookworms:
   jwt:

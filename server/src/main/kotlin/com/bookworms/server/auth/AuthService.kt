@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.security.SecureRandom
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
 @Service
@@ -99,32 +100,38 @@ class AuthService(
 				This code is valid for 15 minutes. If you didn't request a password reset, you can ignore this email.
 			""".trimIndent()
 		}
-		try {
-			mailSender.send(message)
-		} catch (e: MailException) {
-			resetCodes.remove(email)
-			logger.error("Failed to send password reset email", e)
+		CompletableFuture.runAsync {
+			try {
+				mailSender.send(message)
+			} catch (e: MailException) {
+				resetCodes.remove(email)
+				logger.error("Failed to send password reset email", e)
+			}
 		}
 	}
 
 	@Transactional
 	fun resetPassword(request: ResetPasswordRequest) {
 		val email = request.email.trim().lowercase()
-		val entry = resetCodes[email]
-			?: throw ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", "Invalid or expired reset code")
+		val submittedCode = request.code.trim()
+		val now = Instant.now()
+		var matched = false
 
-		if (Instant.now().isAfter(entry.expiresAt)) {
-			resetCodes.remove(email)
-			throw ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", "Invalid or expired reset code")
+		resetCodes.compute(email) { _, entry ->
+			when {
+				entry == null || now.isAfter(entry.expiresAt) -> null
+				entry.code == submittedCode -> {
+					matched = true
+					null
+				}
+				else -> {
+					val attempts = entry.failedAttempts + 1
+					if (attempts >= MAX_RESET_ATTEMPTS) null else entry.copy(failedAttempts = attempts)
+				}
+			}
 		}
 
-		if (entry.code != request.code.trim()) {
-			val attempts = entry.failedAttempts + 1
-			if (attempts >= MAX_RESET_ATTEMPTS) {
-				resetCodes.remove(email)
-			} else {
-				resetCodes[email] = entry.copy(failedAttempts = attempts)
-			}
+		if (!matched) {
 			throw ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", "Invalid or expired reset code")
 		}
 
@@ -132,7 +139,6 @@ class AuthService(
 			?: throw ApiException(HttpStatus.BAD_REQUEST, "INVALID_RESET_CODE", "Invalid or expired reset code")
 
 		user.passwordHash = passwordEncoder.encode(request.newPassword)!!
-		resetCodes.remove(email)
 	}
 
 	private companion object {

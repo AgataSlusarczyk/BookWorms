@@ -52,11 +52,14 @@ fun ForgotPasswordScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val errorText = when (state.error) {
+        val errorText = when (state.error) {
         ForgotPasswordError.InvalidResetCode -> stringResource(R.string.error_invalid_reset_code)
+        ForgotPasswordError.InvalidNewPassword -> stringResource(R.string.error_change_password_invalid)
+        ForgotPasswordError.ServerError -> stringResource(R.string.error_something_went_wrong)
         ForgotPasswordError.ServerUnreachable -> stringResource(R.string.error_server_unreachable)
         null -> null
     }
+
 
     Column(
         modifier = modifier

@@ -734,5 +734,7 @@
     <string name="error_change_password_invalid">New password does not meet the requirements</string>
     <string name="password_changed">Password changed</string>
     <string name="password_reset_success">Password reset! You can now log in.</string>
+    <string name="error_something_went_wrong">Something went wrong. Please try again.</string>
+
 
 </resources>

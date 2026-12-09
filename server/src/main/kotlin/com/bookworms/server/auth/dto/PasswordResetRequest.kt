@@ -19,6 +19,6 @@ data class ResetPasswordRequest(
 	val code: String,
 
 	@NotBlank
-	@Size(min = 10, max = 100)
+	@Size(min = 10, max = 72)
 	val newPassword: String,
 )

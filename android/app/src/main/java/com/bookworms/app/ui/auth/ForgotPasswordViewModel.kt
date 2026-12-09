@@ -16,6 +16,8 @@ import retrofit2.HttpException
 
 enum class ForgotPasswordError {
     InvalidResetCode,
+    InvalidNewPassword,
+    ServerError,
     ServerUnreachable,
 }
 
@@ -58,6 +60,9 @@ class ForgotPasswordViewModel : ViewModel() {
                 null
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: HttpException) {
+                Log.w("BookWorms", "Forgot password failed with HTTP ${e.code()}", e)
+                ForgotPasswordError.ServerError
             } catch (e: Exception) {
                 Log.w("BookWorms", "Forgot password failed", e)
                 ForgotPasswordError.ServerUnreachable
@@ -83,7 +88,12 @@ class ForgotPasswordViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                if (e.code() == 400) ForgotPasswordError.InvalidResetCode else ForgotPasswordError.ServerUnreachable
+                val body = runCatching { e.response()?.errorBody()?.string() }.getOrNull().orEmpty()
+                when {
+                    e.code() == 400 && "INVALID_RESET_CODE" in body -> ForgotPasswordError.InvalidResetCode
+                    e.code() == 400 -> ForgotPasswordError.InvalidNewPassword
+                    else -> ForgotPasswordError.ServerError
+                }
             } catch (e: Exception) {
                 Log.w("BookWorms", "Reset password failed", e)
                 ForgotPasswordError.ServerUnreachable
