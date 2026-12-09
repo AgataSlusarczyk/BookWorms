@@ -2,6 +2,7 @@ package com.bookworms.server.loans
 
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
+import java.time.Instant
 import java.util.UUID
 
 interface BorrowingRepository : JpaRepository<Borrowing, UUID> {
@@ -37,6 +38,9 @@ interface BorrowingRepository : JpaRepository<Borrowing, UUID> {
 	// Every loan of my books, the given-back ones too – for the statistics.
 	@EntityGraph(attributePaths = ["copy", "copy.book"])
 	fun findByCopyOwnerId(ownerId: UUID): List<Borrowing>
+
+	// For the return reminders: the loans due before the given time.
+	fun findByStatusAndDueDateBefore(status: BorrowingStatus, before: Instant): List<Borrowing>
 
 	// Every book I've borrowed, the given-back ones too.
 	@EntityGraph(attributePaths = ["copy"])
