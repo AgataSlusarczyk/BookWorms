@@ -40,6 +40,11 @@ if [ "$started_emulator" = true ]; then
 fi
 
 ./gradlew installDebug
+# localhost on the device leads to this computer: 8080 is the server, 8025 the Mailpit inbox
+# (open http://localhost:8025 in the phone's browser to read e.g. password reset codes).
+# It lasts until the cable is unplugged or adb restarts – run this script again then.
+"$ADB" reverse tcp:8080 tcp:8080
+"$ADB" reverse tcp:8025 tcp:8025
 # Android 16+ blocks the local network (where our server is) until the user allows it.
 # Granting it here saves the question in the app. Older Androids don't have it, hence || true.
 "$ADB" shell pm grant com.bookworms.app android.permission.ACCESS_LOCAL_NETWORK 2> /dev/null || true
