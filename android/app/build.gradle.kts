@@ -19,8 +19,10 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Our server. 10.0.2.2 is the computer the emulator runs on.
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/\"")
+        // Our server on the computer. localhost on the phone or emulator leads there through
+        // `adb reverse tcp:8080 tcp:8080`, which scripts/run-android.sh sets up – so the same build
+        // works on the emulator and on a real phone on a USB cable, on any Wi-Fi or none.
+        buildConfigField("String", "API_BASE_URL", "\"http://localhost:8080/\"")
     }
 
     buildTypes {

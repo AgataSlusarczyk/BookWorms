@@ -15,6 +15,23 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  mail:
+    # Locally emails go to Mailpit (see compose.yaml), with the inbox at http://localhost:8025.
+    # On a real server set MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_SMTP_AUTH and MAIL_STARTTLS,
+    # e.g. for Gmail: smtp.gmail.com, 587, the account, its app password, true, true.
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
 bookworms:
   jwt:
@@ -29,3 +46,6 @@ bookworms:
   photos:
     # Where the server keeps profile photos (see PhotoService). Served at /photos/<file>.
     dir: uploads/photos
+  mail:
+    # The sender of the server's emails.
+    from: ${MAIL_FROM:projekt.fas.io@gmail.com}

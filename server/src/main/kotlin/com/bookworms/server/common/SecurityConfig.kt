@@ -31,7 +31,13 @@ class SecurityConfig {
 			.csrf { it.disable() }
 			.sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
 			.authorizeHttpRequests {
-				it.requestMatchers("/auth/register", "/auth/login", "/error").permitAll()
+				it.requestMatchers(
+					"/auth/register",
+					"/auth/login",
+					"/auth/forgot-password",
+					"/auth/reset-password",
+					"/error",
+				).permitAll()
 				// The rest of an answer that keeps going (the chat's live stream). The request itself was checked
 				// when it came in – this only lets the server finish writing to it.
 				it.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()

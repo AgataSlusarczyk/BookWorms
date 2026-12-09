@@ -35,6 +35,7 @@ import com.bookworms.app.ui.admin.AdminScreen
 import com.bookworms.app.ui.admin.AdminTab
 import com.bookworms.app.ui.admin.AdminViewModel
 import com.bookworms.app.ui.auth.ForgotPasswordScreen
+import com.bookworms.app.ui.auth.ForgotPasswordViewModel
 import com.bookworms.app.ui.auth.LoginError
 import com.bookworms.app.ui.auth.LoginScreen
 import com.bookworms.app.ui.auth.LoginViewModel
@@ -107,7 +108,9 @@ import com.bookworms.app.ui.loans.LoansViewModel
 import com.bookworms.app.ui.notifications.NotificationType
 import com.bookworms.app.ui.notifications.NotificationsScreen
 import com.bookworms.app.ui.notifications.NotificationsViewModel
+import com.bookworms.app.ui.profile.ChangePasswordError
 import com.bookworms.app.ui.profile.ChangePasswordScreen
+import com.bookworms.app.ui.profile.ChangePasswordViewModel
 import com.bookworms.app.ui.profile.EditProfileError
 import com.bookworms.app.ui.profile.EditProfileScreen
 import com.bookworms.app.ui.profile.EditProfileViewModel
@@ -351,18 +354,26 @@ fun AppNavigation() {
         }
 
         composable(Routes.FORGOT_PASSWORD) {
-            // Temporary state – moves to a ViewModel when we add the real password reset.
-            var email by rememberSaveable { mutableStateOf("") }
-            var linkSent by rememberSaveable { mutableStateOf(false) }
+            val viewModel: ForgotPasswordViewModel = viewModel()
+            val state by viewModel.state.collectAsState()
+            val context = LocalContext.current
+
+            LaunchedEffect(state.resetDone) {
+                if (state.resetDone) {
+                    Toast.makeText(context, R.string.password_reset_success, Toast.LENGTH_LONG).show()
+                    navController.popBackStack()
+                }
+            }
 
             ForgotPasswordScreen(
-                email = email,
-                onEmailChange = { email = it },
-                linkSent = linkSent,
-                // TODO: ask the server to send the email once it can do that.
-                onSendLinkClick = { linkSent = true },
-                onUseDifferentEmailClick = { linkSent = false },
-                // Login is already under this screen, so we just go back to it.
+                state = state,
+                onEmailChange = viewModel::onEmailChange,
+                onCodeChange = viewModel::onCodeChange,
+                onNewPasswordChange = viewModel::onNewPasswordChange,
+                onRepeatPasswordChange = viewModel::onRepeatPasswordChange,
+                onSendCodeClick = viewModel::sendCode,
+                onResetPasswordClick = viewModel::resetPassword,
+                onUseDifferentEmailClick = viewModel::useDifferentEmail,
                 onLoginClick = { navController.popBackStack() },
                 onBackClick = { navController.popBackStack() },
             )
@@ -924,10 +935,28 @@ fun AppNavigation() {
         }
 
         composable(Routes.CHANGE_PASSWORD) {
+            val viewModel: ChangePasswordViewModel = viewModel()
+            val state by viewModel.state.collectAsState()
+            val context = LocalContext.current
+
+            LaunchedEffect(state.saved) {
+                if (state.saved) {
+                    Toast.makeText(context, R.string.password_changed, Toast.LENGTH_SHORT).show()
+                    navController.popBackStack()
+                }
+            }
+
             ChangePasswordScreen(
-                // TODO: send the passwords to the server first. For now it just goes back to Profile.
-                onSaveClick = { navController.popBackStack() },
+                onSaveClick = viewModel::changePassword,
                 onBackClick = { navController.popBackStack() },
+                saving = state.saving,
+                errorMessage = when (state.error) {
+                    ChangePasswordError.WrongCurrentPassword -> stringResource(R.string.error_wrong_current_password)
+                    ChangePasswordError.InvalidNewPassword -> stringResource(R.string.error_change_password_invalid)
+                    ChangePasswordError.ServerUnreachable -> stringResource(R.string.error_server_unreachable)
+                    null -> null
+                },
+                onFieldChange = viewModel::clearError,
             )
         }
 

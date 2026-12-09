@@ -25,6 +25,9 @@ interface ProfileApi {
     @PUT("me")
     suspend fun updateProfile(@Body request: UpdateProfileRequestDto): UserDto
 
+    @PUT("me/password")
+    suspend fun changePassword(@Body request: ChangePasswordRequestDto)
+
     // The photo as a file in a form, in the part called "photo". Answers 400 when it isn't a picture
     // and 413 when it's too big. The old photo is removed.
     @Multipart
@@ -72,4 +75,10 @@ data class UpdateProfileRequestDto(
     val name: String,
     val username: String,
     val email: String,
+)
+
+@Serializable
+data class ChangePasswordRequestDto(
+    val currentPassword: String,
+    val newPassword: String,
 )

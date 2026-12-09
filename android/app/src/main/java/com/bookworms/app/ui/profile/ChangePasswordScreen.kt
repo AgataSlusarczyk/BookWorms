@@ -1,4 +1,4 @@
-        package com.bookworms.app.ui.profile
+package com.bookworms.app.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -42,8 +45,11 @@ import com.bookworms.app.ui.theme.BookWormsTheme
 
 @Composable
 fun ChangePasswordScreen(
-    onSaveClick: () -> Unit,
+    onSaveClick: (currentPassword: String, newPassword: String) -> Unit,
     onBackClick: () -> Unit,
+    saving: Boolean = false,
+    errorMessage: String? = null,
+    onFieldChange: () -> Unit = {},
 ) {
     // rememberSaveable, so typed text survives rotating the phone.
     var currentPassword by rememberSaveable { mutableStateOf("") }
@@ -63,7 +69,8 @@ fun ChangePasswordScreen(
     val canSave = currentPassword.isNotEmpty() &&
         newPassword.isNotEmpty() &&
         newPasswordError == null &&
-        repeatPassword == newPassword
+        repeatPassword == newPassword &&
+        !saving
 
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -93,12 +100,18 @@ fun ChangePasswordScreen(
             PasswordField(
                 label = stringResource(R.string.current_password_label),
                 value = currentPassword,
-                onValueChange = { currentPassword = it },
+                onValueChange = {
+                    currentPassword = it
+                    onFieldChange()
+                },
             )
             PasswordField(
                 label = stringResource(R.string.new_password_label),
                 value = newPassword,
-                onValueChange = { newPassword = it },
+                onValueChange = {
+                    newPassword = it
+                    onFieldChange()
+                },
                 // The rules stay visible under the field; when they're broken the text turns red.
                 supportingText = stringResource(newPasswordError ?: R.string.password_hint),
                 isError = newPasswordError != null,
@@ -106,23 +119,42 @@ fun ChangePasswordScreen(
             PasswordField(
                 label = stringResource(R.string.repeat_new_password_label),
                 value = repeatPassword,
-                onValueChange = { repeatPassword = it },
+                onValueChange = {
+                    repeatPassword = it
+                    onFieldChange()
+                },
                 supportingText = repeatPasswordError?.let { stringResource(it) },
                 isError = repeatPasswordError != null,
                 imeAction = ImeAction.Done,
             )
 
+            if (errorMessage != null) {
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
             Spacer(Modifier.height(8.dp))
 
             Button(
-                onClick = onSaveClick,
+                onClick = { onSaveClick(currentPassword, newPassword) },
                 enabled = canSave,
                 shape = FieldShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
             ) {
-                Text(stringResource(R.string.change_password_button))
+                if (saving) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = LocalContentColor.current,
+                        modifier = Modifier.size(20.dp),
+                    )
+                } else {
+                    Text(stringResource(R.string.change_password_button))
+                }
             }
         }
     }
@@ -162,6 +194,6 @@ private fun PasswordField(
 @Composable
 private fun ChangePasswordScreenPreview() {
     BookWormsTheme {
-        ChangePasswordScreen(onSaveClick = {}, onBackClick = {})
+        ChangePasswordScreen(onSaveClick = { _, _ -> }, onBackClick = {})
     }
 }
