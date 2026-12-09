@@ -81,7 +81,7 @@ class AuthService(
 		)
 	}
 
-	fun forgotPassword(request: ForgotPasswordRequest) {
+		fun forgotPassword(request: ForgotPasswordRequest) {
 		val email = request.email.trim().lowercase()
 		if (!userRepository.existsByEmail(email)) return
 
@@ -100,15 +100,19 @@ class AuthService(
 				This code is valid for 15 minutes. If you didn't request a password reset, you can ignore this email.
 			""".trimIndent()
 		}
-		CompletableFuture.runAsync {
-			try {
-				mailSender.send(message)
-			} catch (e: MailException) {
-				resetCodes.remove(email)
-				logger.error("Failed to send password reset email", e)
-			}
+		try {
+			mailSender.send(message)
+		} catch (e: MailException) {
+			resetCodes.remove(email)
+			logger.error("Failed to send password reset email", e)
+			throw ApiException(
+				HttpStatus.SERVICE_UNAVAILABLE,
+				"EMAIL_SEND_FAILED",
+				"Could not send password reset email",
+			)
 		}
 	}
+
 
 	@Transactional
 	fun resetPassword(request: ResetPasswordRequest) {
