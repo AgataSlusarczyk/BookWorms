@@ -17,12 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,7 +49,6 @@ fun InviteToGroupScreen(
     invite: GroupInvite,
     recentMembers: List<RecentMember>,
     onCopyCodeClick: () -> Unit,
-    onShareLinkClick: () -> Unit,
     onGenerateNewCodeClick: () -> Unit,
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -104,31 +101,16 @@ fun InviteToGroupScreen(
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(
-                        onClick = onCopyCodeClick,
-                        shape = FieldShape,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                    ) {
-                        ButtonIcon(R.drawable.ic_copy)
-                        Text(stringResource(R.string.copy_code))
-                    }
-                    Button(
-                        onClick = onShareLinkClick,
-                        shape = FieldShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                    ) {
-                        ButtonIcon(R.drawable.ic_share)
-                        Text(stringResource(R.string.share_link))
-                    }
+                // People join with the code alone (Groups → Join group), so copying it is the way to pass it on.
+                Button(
+                    onClick = onCopyCodeClick,
+                    shape = FieldShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    ButtonIcon(R.drawable.ic_copy)
+                    Text(stringResource(R.string.copy_code))
                 }
             }
 
@@ -244,10 +226,9 @@ private fun MemberCard(member: RecentMember) {
 private fun InviteToGroupScreenPreview() {
     BookWormsTheme {
         InviteToGroupScreen(
-            invite = GroupInvite("Czytelnia 23", "K7QM-3XTP", inviteLink("K7QM-3XTP")),
+            invite = GroupInvite("Czytelnia 23", "K7QM-3XTP"),
             recentMembers = listOf(RecentMember("Marek Wrona", joined = "11.11.2026"), RecentMember("Ola Nowak", joined = "10.11.2026")),
             onCopyCodeClick = {},
-            onShareLinkClick = {},
             onGenerateNewCodeClick = {},
             onCloseClick = {},
         )

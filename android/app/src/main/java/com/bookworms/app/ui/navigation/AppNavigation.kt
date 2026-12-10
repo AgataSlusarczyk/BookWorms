@@ -64,8 +64,6 @@ import com.bookworms.app.ui.group.GroupInvite
 import com.bookworms.app.ui.group.InviteToGroupScreen
 import com.bookworms.app.ui.group.RecentMember
 import com.bookworms.app.ui.group.copyInviteCode
-import com.bookworms.app.ui.group.inviteLink
-import com.bookworms.app.ui.group.shareInviteLink
 import com.bookworms.app.ui.groups.CreateGroupScreen
 import com.bookworms.app.ui.groups.ChatViewModel
 import com.bookworms.app.ui.groups.CreateGroupViewModel
@@ -1495,7 +1493,7 @@ fun AppNavigation() {
                     LaunchedEffect(Unit) { navController.popBackStack() }
                     return@LoadStateScreen
                 }
-                val invite = GroupInvite(groupName = group.name, code = code, link = inviteLink(code))
+                val invite = GroupInvite(groupName = group.name, code = code)
                 InviteToGroupScreen(
                     invite = invite,
                     // The newest members first – the server sends the earliest first.
@@ -1503,7 +1501,6 @@ fun AppNavigation() {
                         RecentMember(it.name, stringResource(R.string.member_joined, it.joined.format(JoinedDate)), it.isAdmin, it.photoUrl)
                     },
                     onCopyCodeClick = { copyInviteCode(context, invite.code) },
-                    onShareLinkClick = { shareInviteLink(context, invite) },
                     onGenerateNewCodeClick = viewModel::newInviteCode,
                     onCloseClick = { navController.popBackStack() },
                     saving = saving,
