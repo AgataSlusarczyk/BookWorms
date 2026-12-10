@@ -233,9 +233,6 @@
     <!-- %1$s = how long the code works, %2$s = how many more people can use it -->
     <string name="copy_code">Copy code</string>
     <string name="code_copied">Code copied</string>
-    <string name="share_link">Share link</string>
-    <!-- %1$s = group name, %2$s = invite link -->
-    <string name="invite_share_text">Join my group “%1$s” on BookWorms: %2$s</string>
     <string name="invite_by_username">Invite by username</string>
     <string name="search_by_username">Search by username</string>
     <string name="no_users_found">Nobody with this username.</string>
@@ -271,7 +268,7 @@
     <string name="tab_lent">Lent</string>
     <string name="tab_requests">Requests</string>
     <string name="tab_favorites">Favorites</string>
-    <string name="tab_want_to_read">Want to read</string>
+    <string name="tab_want_to_read">Readlist</string>
     <string name="tab_reading">Reading</string>
     <string name="tab_read">Read</string>
 
