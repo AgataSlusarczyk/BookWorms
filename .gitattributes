@@ -1,2 +1,9 @@
 # Windows batch files need CRLF, whatever the Git settings of the computer that checks them out.
 *.cmd text eol=crlf
+
+# Shell scripts always run on Linux or a Mac - the Gradle wrapper now also inside the server's image
+# (server/Dockerfile). A Windows checkout would put CRLF in them, and then they fail with
+# "bad interpreter" or "$'\r': command not found", which says nothing about the real cause.
+gradlew text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf

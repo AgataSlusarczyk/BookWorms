@@ -1,0 +1,5 @@
+# Everything the image doesn't need: it would only make the build slower and the layers bigger.
+build/
+.gradle/
+# Covers and photos saved while developing - the VPS keeps its own, on a volume.
+uploads/

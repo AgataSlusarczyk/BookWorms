@@ -1,0 +1,61 @@
+# The server on a real machine: a ready image from the registry, with its database next to it.
+# Nothing is built here - GitHub Actions builds the image (.github/workflows/ci.yml).
+# First run and updates: deploy/README.md. The passwords come from deploy/.env (see .env.example).
+#
+# Not the same as server/compose.yaml, which is only for developing: there the database and Mailpit
+# are started for the server running on your own computer, and here the server runs too.
+
+services:
+  server:
+    image: ghcr.io/agataslusarczyk/bookworms-server:latest
+    restart: unless-stopped
+    environment:
+      # The database is the container below - inside this compose it answers to its own name.
+      # Locally these come from spring-boot-docker-compose, which isn't in the built jar.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/bookworms
+      SPRING_DATASOURCE_USERNAME: bookworms
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?put it in deploy/.env}
+      # Signs the login tokens. Changing it logs everybody out of the app.
+      JWT_SECRET: ${JWT_SECRET:?put it in deploy/.env}
+      # A real mail server - Mailpit is only for developing.
+      MAIL_HOST: ${MAIL_HOST:?put it in deploy/.env}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
+      MAIL_FROM: ${MAIL_FROM:?put it in deploy/.env}
+      GOOGLE_BOOKS_API_KEY: ${GOOGLE_BOOKS_API_KEY:-}
+      # So the JVM plans its heap from the container's limit below, not from the whole machine's
+      # memory - otherwise it asks for more than it may have and the system kills it.
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=65 -XX:+UseSerialGC
+    mem_limit: 512m
+    ports:
+      # Only on the machine itself: the VPS puts its own proxy with HTTPS in front of it.
+      - '127.0.0.1:8080:8080'
+    volumes:
+      # Covers and profile photos. Without this they would go with every new version of the image.
+      - bookworms-uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: 'postgres:18'
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bookworms
+      POSTGRES_USER: bookworms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?put it in deploy/.env}
+    # No ports on purpose: only the server talks to it, over this compose's own network.
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U bookworms -d bookworms']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
+  bookworms-uploads:
