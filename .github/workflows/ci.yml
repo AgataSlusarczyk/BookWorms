@@ -1,0 +1,77 @@
+# Runs the tests for every Pull Request, and after a merge to main builds the server's image
+# and sends it to the registry, so the VPS only pulls it (see deploy/README.md).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Reading the code is enough; the image is pushed with the token GitHub gives this workflow.
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  server:
+    name: Server tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Keeps the downloaded dependencies between runs.
+      - uses: gradle/actions/setup-gradle@v4
+      # The tests start a real Postgres with Testcontainers - Docker already runs on the runner.
+      - run: ./gradlew test
+        working-directory: server
+
+  android:
+    name: Android build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      # The runner has the Android SDK with ANDROID_HOME set, so it needs no local.properties.
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      # The apk waits on the run's page: installing it needs no cable and no Android Studio.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bookworms-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  image:
+    name: Server image
+    # Only what is already on main is published, and only when its tests passed.
+    if: github.ref == 'refs/heads/main'
+    needs: server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The registry wants the name in lower case, and the owner's name on GitHub has capitals.
+      - run: echo "IMAGE=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/bookworms-server" >> "$GITHUB_ENV"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          push: true
+          # The VPS pulls "latest"; the second tag says which commit is running there.
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          # Mikrus is an ordinary x86-64 machine. A build on a Mac with M1 would give ARM, which
+          # wouldn't start there - here it's always said out loud.
+          platforms: linux/amd64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
