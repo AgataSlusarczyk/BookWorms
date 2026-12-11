@@ -45,6 +45,8 @@ class SecurityConfig {
 				it.requestMatchers(HttpMethod.GET, "/books/*/copies").authenticated()
 				// What my groups say about a book – only for their members, too.
 				it.requestMatchers(HttpMethod.GET, "/books/*/group-comments").authenticated()
+				// Searching Google Books and Open Library for Add book – only logged in, so strangers can't use up our quota.
+				it.requestMatchers(HttpMethod.GET, "/books/online").authenticated()
 				// The public catalog: people browse books before they have an account.
 				it.requestMatchers(HttpMethod.GET, "/books", "/books/**", "/covers/**").permitAll()
 				// Profile photos: image loaders on the phone don't send the token. The file names can't be guessed.

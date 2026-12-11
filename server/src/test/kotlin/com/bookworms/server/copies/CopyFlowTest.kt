@@ -12,14 +12,22 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
+import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.multipart
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -231,6 +239,76 @@ class CopyFlowTest(
 		mockMvc.delete("/copies/$id") { bearer(agata) }.andExpect { status { isNotFound() } }
 		// Still in the database, so phones can learn it was removed.
 		assertEquals(1, copyRepository.count())
+	}
+
+	@Test
+	fun `the owner can put their own photo on the cover of their copy, and take it back`() {
+		val id = addCopyAndGetId(agata, """{"isbn": "9788308049461", "title": "Solaris", "authors": "Lem"}""")
+		val bookId = copyRepository.findAll().single().book.id!!
+		bookRepository.findById(bookId).get().apply { coverUrl = "/covers/9788308049461.jpg" }.let { bookRepository.save(it) }
+
+		changeCover(agata, id, picture()).andExpect {
+			status { isOk() }
+			jsonPath("$.ownCover") { value(true) }
+			jsonPath("$.book.coverUrl") { value(org.hamcrest.Matchers.startsWith("/photos/")) }
+		}
+		// Only this copy has it – the catalog book keeps its cover for everyone else.
+		assertEquals("/covers/9788308049461.jpg", bookRepository.findById(bookId).get().coverUrl)
+
+		mockMvc.delete("/copies/$id/cover") { bearer(agata) }.andExpect {
+			status { isOk() }
+			jsonPath("$.ownCover") { value(false) }
+			jsonPath("$.book.coverUrl") { value("/covers/9788308049461.jpg") }
+		}
+	}
+
+	@Test
+	fun `a book with no cover takes the newest photo, so the next copy of it - also someone else's - shows it`() {
+		val id = addCopyAndGetId(agata, """{"isbn": "9780306406157", "title": "My Book", "authors": "Me"}""")
+
+		changeCover(agata, id, picture()).andExpect { status { isOk() } }
+		val bookCover = bookRepository.findByIsbn("9780306406157")!!.coverUrl
+		assertTrue(bookCover!!.startsWith("/photos/"))
+
+		// Marek's new copy has no photo of its own, but shows the book's cover made from Agata's photo.
+		val marekBody = addCopy(marek, """{"isbn": "9780306406157", "title": "My Book", "authors": "Me"}""").andExpect {
+			status { isCreated() }
+			jsonPath("$.ownCover") { value(false) }
+			jsonPath("$.book.coverUrl") { value(bookCover) }
+		}.andReturn().response.contentAsString
+		val marekCopy = Regex(""""id":"([^"]+)"""").find(marekBody)!!.groupValues[1]
+
+		// Agata takes her photo back - the book keeps its cover, it's a file of its own.
+		mockMvc.delete("/copies/$id/cover") { bearer(agata) }.andExpect {
+			jsonPath("$.book.coverUrl") { value(bookCover) }
+		}
+
+		// A newer photo, from Marek this time, becomes the book's cover.
+		changeCover(marek, marekCopy, picture()).andExpect { status { isOk() } }
+		assertNotEquals(bookCover, bookRepository.findByIsbn("9780306406157")!!.coverUrl)
+	}
+
+	@Test
+	fun `only the owner can change the cover, and only to a picture`() {
+		val id = addCopyAndGetId(agata, """{"isbn": "9788308049461", "title": "Solaris", "authors": "Lem"}""")
+
+		changeCover(marek, id, picture()).andExpect { status { isNotFound() } }
+		changeCover(agata, id, "not a picture".toByteArray()).andExpect {
+			status { isBadRequest() }
+			jsonPath("$.code") { value("INVALID_PHOTO") }
+		}
+	}
+
+	private fun changeCover(token: String, copyId: String, bytes: ByteArray) =
+		mockMvc.multipart(HttpMethod.PUT, "/copies/$copyId/cover") {
+			bearer(token)
+			file(MockMultipartFile("cover", "cover.png", "image/png", bytes))
+		}
+
+	private fun picture(): ByteArray {
+		val out = ByteArrayOutputStream()
+		ImageIO.write(BufferedImage(200, 300, BufferedImage.TYPE_INT_RGB), "png", out)
+		return out.toByteArray()
 	}
 
 	private fun addCopy(token: String, json: String) =

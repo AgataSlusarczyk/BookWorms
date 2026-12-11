@@ -16,9 +16,11 @@ import com.bookworms.server.loans.QueueRepository
 import com.bookworms.server.loans.RequestStatus
 import com.bookworms.server.notifications.NotificationService
 import com.bookworms.server.notifications.NotificationType
+import com.bookworms.server.users.PhotoFiles
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.io.InputStream
 import java.time.Instant
 import java.util.UUID
 
@@ -33,6 +35,7 @@ class CopyService(
 	private val visibilityRepository: CopyGroupVisibilityRepository,
 	private val memberRepository: GroupMemberRepository,
 	private val notificationService: NotificationService,
+	private val photoFiles: PhotoFiles,
 ) {
 
 	@Transactional(readOnly = true)
@@ -123,6 +126,36 @@ class CopyService(
 		return describe(copy)
 	}
 
+	// The owner's own photo of the cover replaces the catalog's on this copy only. An older own photo is removed.
+	// A book with no cover from the catalog (e.g. a new edition typed in by hand) takes the newest such photo as its
+	// own cover, so new copies, Browse and Book details show it too. A cover from the catalog is never replaced.
+	@Transactional
+	fun changeCover(ownerId: UUID, copyId: UUID, photo: InputStream): CopyResponse {
+		val copy = myCopy(ownerId, copyId)
+		val old = copy.coverUrl
+		val path = photoFiles.save(photo)
+		copy.coverUrl = path
+		photoFiles.delete(old)
+
+		val book = copy.book
+		val bookCover = book.coverUrl
+		if (bookCover == null || bookCover.startsWith(PHOTOS_PATH)) {
+			// The book gets its own file, so it stays when this copy's photo is changed or removed.
+			book.coverUrl = photoFiles.duplicate(path)
+			photoFiles.delete(bookCover)
+		}
+		return describe(copy)
+	}
+
+	// Back to the catalog's cover.
+	@Transactional
+	fun removeCover(ownerId: UUID, copyId: UUID): CopyResponse {
+		val copy = myCopy(ownerId, copyId)
+		photoFiles.delete(copy.coverUrl)
+		copy.coverUrl = null
+		return describe(copy)
+	}
+
 	// The row stays with deletedAt set, so phones can learn the book is gone.
 	// A lent-out book can't be removed – someone has it, and it has to come back first.
 	// Requests still waiting for it are rejected, so the people who asked aren't left waiting forever – and they're told.
@@ -185,6 +218,9 @@ class CopyService(
 		return copy
 	}
 }
+
+// Covers made from someone's photo live with the other photos, e.g. "/photos/<file>.jpg" – catalog covers don't.
+private const val PHOTOS_PATH = "/photos/"
 
 // The catalog keeps ISBN-13 without dashes. An old ISBN-10 is turned into its ISBN-13 (978 in front, new check digit).
 // Empty = no ISBN. Anything else that isn't an ISBN is an error.

@@ -55,6 +55,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -73,8 +74,9 @@ private val CircleMargin = 24.dp
 // Moving and zooming a just-picked photo in a circle: two fingers zoom, one moves it.
 // The photo always fills the circle, so the result has no empty corners.
 // Done gives a square JPEG of what's in the circle (its address in the app's cache), Cancel gives nothing.
+// aspectRatio = width / height of a rectangle to crop to instead of the circle, e.g. 2f / 3f for a book cover.
 @Composable
-fun PhotoCropDialog(photo: Uri, onDone: (Uri) -> Unit, onCancel: () -> Unit) {
+fun PhotoCropDialog(photo: Uri, onDone: (Uri) -> Unit, onCancel: () -> Unit, aspectRatio: Float? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -101,14 +103,23 @@ fun PhotoCropDialog(photo: Uri, onDone: (Uri) -> Unit, onCancel: () -> Unit) {
     var offset by remember(photo) { mutableStateOf(Offset.Zero) }
 
     val margin = with(LocalDensity.current) { CircleMargin.toPx() }
-    val diameter = (min(area.width, area.height) - 2 * margin).coerceAtLeast(1f)
-    val minScale = bitmap?.let { diameter / min(it.width, it.height) } ?: 1f
+    // The frame: what's inside it stays. A circle is as wide as it is tall.
+    val roomWidth = (area.width - 2 * margin).coerceAtLeast(1f)
+    val roomHeight = (area.height - 2 * margin).coerceAtLeast(1f)
+    val frame = if (aspectRatio == null) {
+        val diameter = min(roomWidth, roomHeight)
+        Size(diameter, diameter)
+    } else {
+        val width = min(roomWidth, roomHeight * aspectRatio)
+        Size(width, width / aspectRatio)
+    }
+    val minScale = bitmap?.let { max(frame.width / it.width, frame.height / it.height) } ?: 1f
 
-    // The photo can't be moved so far that an edge comes inside the circle.
+    // The photo can't be moved so far that an edge comes inside the frame.
     fun limited(wanted: Offset, scale: Float): Offset {
         val image = bitmap ?: return Offset.Zero
-        val maxX = (image.width * scale - diameter) / 2
-        val maxY = (image.height * scale - diameter) / 2
+        val maxX = (image.width * scale - frame.width) / 2
+        val maxY = (image.height * scale - frame.height) / 2
         return Offset(wanted.x.coerceIn(-maxX, maxX), wanted.y.coerceIn(-maxY, maxY))
     }
 
@@ -141,7 +152,7 @@ fun PhotoCropDialog(photo: Uri, onDone: (Uri) -> Unit, onCancel: () -> Unit) {
                         saving = true
                         scope.launch {
                             val cropped = try {
-                                withContext(Dispatchers.IO) { saveCroppedPhoto(context, crop(image, scale, offset, diameter)) }
+                                withContext(Dispatchers.IO) { saveCroppedPhoto(context, crop(image, scale, offset, frame)) }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -201,15 +212,20 @@ fun PhotoCropDialog(photo: Uri, onDone: (Uri) -> Unit, onCancel: () -> Unit) {
                                 dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
                                 dstSize = IntSize(shown.width.roundToInt(), shown.height.roundToInt()),
                             )
-                            // Dark outside the circle, so it's clear what stays.
-                            val circle = Rect(middle, diameter / 2)
+                            // Dark outside the frame, so it's clear what stays.
+                            val inside = Rect(middle - Offset(frame.width / 2, frame.height / 2), frame)
                             val outside = Path().apply {
                                 fillType = PathFillType.EvenOdd
                                 addRect(Rect(Offset.Zero, size))
-                                addOval(circle)
+                                if (aspectRatio == null) addOval(inside) else addRect(inside)
                             }
                             drawPath(outside, Color.Black.copy(alpha = 0.6f))
-                            drawCircle(Color.White, radius = diameter / 2, center = middle, style = Stroke(width = 2.dp.toPx()))
+                            val line = Stroke(width = 2.dp.toPx())
+                            if (aspectRatio == null) {
+                                drawCircle(Color.White, radius = frame.width / 2, center = middle, style = line)
+                            } else {
+                                drawRect(Color.White, topLeft = inside.topLeft, size = frame, style = line)
+                            }
                         }
                     }
                 }
@@ -228,14 +244,20 @@ fun PhotoCropDialog(photo: Uri, onDone: (Uri) -> Unit, onCancel: () -> Unit) {
     }
 }
 
-// The part of the photo inside the circle, as a square. The square's middle is the circle's middle,
+// The part of the photo inside the frame (a circle gives a square). The frame's middle is the screen's middle,
 // which on the photo is -offset away from the photo's own middle (in screen px, so divided by scale).
-private fun crop(image: Bitmap, scale: Float, offset: Offset, diameter: Float): Bitmap {
-    val side = (diameter / scale).roundToInt().coerceIn(1, min(image.width, image.height))
+private fun crop(image: Bitmap, scale: Float, offset: Offset, frame: Size): Bitmap {
+    val width = (frame.width / scale).roundToInt().coerceIn(1, image.width)
+    val height = (frame.height / scale).roundToInt().coerceIn(1, image.height)
     val centerX = image.width / 2f - offset.x / scale
     val centerY = image.height / 2f - offset.y / scale
-    val left = (centerX - side / 2f).roundToInt().coerceIn(0, image.width - side)
-    val top = (centerY - side / 2f).roundToInt().coerceIn(0, image.height - side)
-    val square = Bitmap.createBitmap(image, left, top, side, side)
-    return if (side <= CroppedSize) square else Bitmap.createScaledBitmap(square, CroppedSize, CroppedSize, true)
+    val left = (centerX - width / 2f).roundToInt().coerceIn(0, image.width - width)
+    val top = (centerY - height / 2f).roundToInt().coerceIn(0, image.height - height)
+    val part = Bitmap.createBitmap(image, left, top, width, height)
+    val shrink = CroppedSize.toFloat() / max(width, height)
+    return if (shrink >= 1f) {
+        part
+    } else {
+        Bitmap.createScaledBitmap(part, (width * shrink).roundToInt().coerceAtLeast(1), (height * shrink).roundToInt().coerceAtLeast(1), true)
+    }
 }

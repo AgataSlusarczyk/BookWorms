@@ -24,6 +24,12 @@ class BookController(
 	): List<BookSummaryResponse> =
 		bookService.search(query, limit).map { it.toSummaryResponse() }
 
+	// Books from Google Books and Open Library by title (and author), not saved – for Add book, when the scanned
+	// ISBN isn't known anywhere. Only for logged-in users (see SecurityConfig), so strangers can't use up our Google quota.
+	@GetMapping("/online")
+	fun searchOnline(@RequestParam query: String): List<FoundBook> =
+		bookService.searchOnline(query)
+
 	@GetMapping("/isbn/{isbn}")
 	fun findByIsbn(@PathVariable isbn: String): BookDetailsResponse =
 		bookService.findByIsbn(isbn).toDetailsResponse()

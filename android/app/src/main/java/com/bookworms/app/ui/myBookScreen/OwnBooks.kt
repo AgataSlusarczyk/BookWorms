@@ -21,6 +21,8 @@ internal data class OwnBook(
     // The user's own description, shown instead of the catalog's. null = they use the catalog's.
     val myDescription: String? = null,
     val coverUrl: String? = null,
+    // true = coverUrl is the user's own photo of this copy, not the catalog's cover.
+    val ownCover: Boolean = false,
     // false = the owner turned off "Available to borrow" (or marked the book as lost).
     val availableToBorrow: Boolean = true,
     // true = the user typed the book in by hand, so they can edit it. Catalog books are shared, so they can't.

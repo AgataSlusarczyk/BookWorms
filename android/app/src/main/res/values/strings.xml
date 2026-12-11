@@ -222,6 +222,16 @@
     <string name="fetching_book_details">Fetching book details…</string>
     <string name="enter_isbn_manually">Enter ISBN manually</string>
     <string name="add_book_without_isbn">Book without ISBN — add it manually</string>
+    <!-- Add book, when nobody knows the scanned ISBN. %1$s = the ISBN -->
+    <string name="find_edition_title">We couldn\'t find this edition</string>
+    <string name="find_edition_text">Nobody knows ISBN %1$s yet – it may be a new edition. Search for the book by its title, and its details fill in the form. Your ISBN stays.</string>
+    <string name="find_edition_placeholder">Title, or title and author</string>
+    <string name="find_edition_search">Search</string>
+    <string name="find_edition_nothing">Nothing found. Try other words, or fill in the form yourself.</string>
+    <string name="find_edition_failed">Couldn\'t search. Check your connection and try again.</string>
+    <!-- %1$s = the title of the book picked -->
+    <string name="find_edition_picked">Filled in from “%1$s”. Check the details below – your ISBN stays.</string>
+    <string name="find_edition_again">Search again</string>
 
     <!-- Scanner permissions & actions -->
     <string name="scan_isbn_action">Scan ISBN</string>
@@ -570,6 +580,15 @@
     <string name="already_owned_title">You already have this book</string>
     <string name="already_owned_text">One copy of it is already in My books. Add another one?</string>
     <string name="add_another_action">Add another</string>
+    <!-- My copy: the user's own photo of their copy's cover -->
+    <string name="cover_change">Change cover</string>
+    <string name="cover_title">Cover of your copy</string>
+    <string name="cover_hint">Only your copy shows this photo – the book stays the same for everyone else.</string>
+    <string name="cover_take_photo">Take a photo</string>
+    <string name="cover_choose_photo">Choose from gallery</string>
+    <string name="cover_remove">Use the book\'s own cover again</string>
+    <string name="cover_camera_denied">BookWorms needs the camera to take a photo. You can choose one from the gallery instead.</string>
+    <string name="cover_photo_invalid">This photo couldn\'t be used. Try another one.</string>
     <string name="book_description_label">Description (optional)</string>
     <string name="error_username_taken">This username is taken. Try another one.</string>
     <string name="error_email_taken_by_someone">Someone else already uses this email.</string>

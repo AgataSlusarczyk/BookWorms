@@ -151,9 +151,76 @@ class CoverDownloader(
 	private fun parseYear(date: String): Short? =
 		YEAR_REGEX.find(date)?.value?.toShortOrNull()
 
-	private fun getJson(url: String): JsonNode? =
+	// Books by their title (and author, if typed in too) from Google Books (only with a key) and Open Library.
+	// For Add book, when nobody knows the scanned ISBN – usually a new edition of a book they do know.
+	// Nothing is saved: the user picks one, and its details fill in the form.
+	fun searchByTitle(query: String, limit: Int): List<FoundBook> {
+		val google = if (properties.googleBooksApiKey.isNotBlank()) googleSearch(query, limit) else emptyList()
+		// Google first – it knows many more Polish editions.
+		return (google + openLibrarySearch(query, limit))
+			// The same edition from both counts once.
+			.distinctBy { listOf(it.title.lowercase(), it.authors.lowercase(), it.publisher?.lowercase(), it.publishedYear) }
+			.take(limit)
+	}
+
+	private fun googleSearch(query: String, limit: Int): List<FoundBook> {
+		val root = getJson(
+			"https://www.googleapis.com/books/v1/volumes?q={query}&maxResults={limit}&printType=books&key={key}",
+			query, limit, properties.googleBooksApiKey,
+		) ?: return emptyList()
+		return root.path("items").mapNotNull { item ->
+			val info = item.path("volumeInfo")
+			val title = text(info.path("title")) ?: return@mapNotNull null
+			val authors = info.path("authors").mapNotNull { text(it) }.joinToString(", ")
+			if (authors.isEmpty()) return@mapNotNull null
+			val links = info.path("imageLinks")
+			FoundBook(
+				title = title.take(MAX_TITLE),
+				authors = authors.take(MAX_AUTHORS),
+				isbn = info.path("industryIdentifiers")
+					.firstOrNull { it.path("type").asString("") == "ISBN_13" }
+					?.let { text(it.path("identifier")) },
+				publisher = text(info.path("publisher"))?.take(MAX_PUBLISHER),
+				publishedYear = parseYear(info.path("publishedDate").asString("")),
+				pageCount = info.path("pageCount").asInt(0).takeIf { it > 0 },
+				description = text(info.path("description")),
+				// Google sends http:// links, but https works too.
+				coverUrl = listOf("thumbnail", "smallThumbnail").map { links.path(it).asString("") }
+					.firstOrNull { it.isNotEmpty() }
+					?.replaceFirst("http://", "https://"),
+			)
+		}
+	}
+
+	private fun openLibrarySearch(query: String, limit: Int): List<FoundBook> {
+		val root = getJson(
+			"https://openlibrary.org/search.json?q={query}&limit={limit}" +
+				"&fields=title,author_name,isbn,publisher,first_publish_year,number_of_pages_median,cover_i",
+			query, limit,
+		) ?: return emptyList()
+		return root.path("docs").mapNotNull { doc ->
+			val title = text(doc.path("title")) ?: return@mapNotNull null
+			val authors = doc.path("author_name").mapNotNull { text(it) }.joinToString(", ")
+			if (authors.isEmpty()) return@mapNotNull null
+			FoundBook(
+				title = title.take(MAX_TITLE),
+				authors = authors.take(MAX_AUTHORS),
+				// A work has the ISBNs of all its editions – any ISBN-13 will do to show which one it is.
+				isbn = doc.path("isbn").mapNotNull { text(it) }.firstOrNull { it.length == 13 && it.all(Char::isDigit) },
+				publisher = text(doc.path("publisher").firstOrNull())?.take(MAX_PUBLISHER),
+				publishedYear = doc.path("first_publish_year").asInt(0).takeIf { it > 0 }?.toShort(),
+				pageCount = doc.path("number_of_pages_median").asInt(0).takeIf { it > 0 },
+				description = null,
+				coverUrl = doc.path("cover_i").asLong(0).takeIf { it > 0 }
+					?.let { "https://covers.openlibrary.org/b/id/$it-M.jpg" },
+			)
+		}
+	}
+
+	// vars fill in the {…} in the url, made safe for an address (spaces, Polish letters).
+	private fun getJson(url: String, vararg vars: Any): JsonNode? =
 		try {
-			http.get().uri(url).retrieve().body<JsonNode>()
+			http.get().uri(url, *vars).retrieve().body<JsonNode>()
 		} catch (e: RestClientException) {
 			// 404 = they don't know this ISBN. Anything else (no internet, too many requests) – also just skip it.
 			log.debug("No answer from {}: {}", url.substringBefore("&key="), e.message)
@@ -182,3 +249,15 @@ class CoverDownloader(
 		val YEAR_REGEX = Regex("""\b\d{4}\b""")
 	}
 }
+
+// A book found on the internet by its title, not saved anywhere. coverUrl is a full address on Google or Open Library.
+data class FoundBook(
+	val title: String,
+	val authors: String,
+	val isbn: String?,
+	val publisher: String?,
+	val publishedYear: Short?,
+	val pageCount: Int?,
+	val description: String?,
+	val coverUrl: String?,
+)

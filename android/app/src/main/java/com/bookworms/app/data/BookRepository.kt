@@ -19,6 +19,7 @@ import com.bookworms.app.ui.browse.Book
 import com.bookworms.app.ui.library.BookForm
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import retrofit2.HttpException
 import java.time.Duration
 import java.time.Instant
 
@@ -93,6 +94,29 @@ class BookRepository(
         return reviews.toBookReviews()
     }
 
+    // Books on Google Books and Open Library by title (and author) – for a scanned ISBN nobody knows.
+    suspend fun searchOnline(query: String): List<FoundBook> =
+        api.searchOnline(query.trim()).map {
+            FoundBook(
+                title = it.title,
+                author = it.authors,
+                isbn = it.isbn,
+                publisher = it.publisher,
+                year = it.publishedYear,
+                description = it.description,
+                coverUrl = it.coverUrl,
+            )
+        }
+
+    // Like formFor, but null when nobody knows this ISBN (the server answers 404) –
+    // other errors (no connection) are thrown as before.
+    internal suspend fun formForOrNull(isbn: String): BookForm? =
+        try {
+            formFor(isbn)
+        } catch (e: HttpException) {
+            if (e.code() == 404) null else throw e
+        }
+
     // The book's details for the Add book form ("I own this book" on Book details).
     internal suspend fun formFor(isbn: String): BookForm {
         val book = api.getBookByIsbn(isbn)
@@ -119,6 +143,17 @@ private fun BookSummaryDto.toBook(): Book? = isbn?.let {
         id = id,
     )
 }
+
+// A book found on the internet by its title – another edition of the scanned one, usually. coverUrl is a full address.
+data class FoundBook(
+    val title: String,
+    val author: String,
+    val isbn: String?,
+    val publisher: String?,
+    val year: Int?,
+    val description: String?,
+    val coverUrl: String?,
+)
 
 // The ratings part of Book details: the numbers, and the ratings someone wrote a few words to.
 data class BookReviews(val ratings: BookRatings, val comments: List<BookComment>)
