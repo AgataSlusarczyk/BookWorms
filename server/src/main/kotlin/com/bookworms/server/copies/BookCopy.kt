@@ -38,6 +38,10 @@ class BookCopy(
 	@field:Column(columnDefinition = "text")
 	var description: String? = null
 
+	// The owner's own photo of the cover, e.g. "/photos/<file>.jpg", used instead of the catalog's.
+	// null = the catalog book's cover. The catalog stays the same for everyone else's copies.
+	var coverUrl: String? = null
+
 	// Goes up on every save. If two changes clash, the second one fails instead of overwriting the first.
 	@Version
 	var version: Int = 0

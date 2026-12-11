@@ -23,6 +23,11 @@ interface BooksApi {
     @GET("me/library")
     suspend fun library(@Query("limit") limit: Int? = null): List<BookSummaryDto>
 
+    // Books from Google Books and Open Library by title (and author), not saved anywhere – for Add book, when nobody
+    // knows the scanned ISBN. Needs logging in. A query shorter than 3 letters gives an empty list.
+    @GET("books/online")
+    suspend fun searchOnline(@Query("query") query: String): List<FoundBookDto>
+
     // Everything about one book. The ISBN may have dashes.
     @GET("books/isbn/{isbn}")
     suspend fun getBookByIsbn(@Path("isbn") isbn: String): BookDetailsDto
@@ -125,6 +130,20 @@ data class BookSummaryDto(
     val authors: String? = null,
     val publishedYear: Int? = null,
     // A path on our server, e.g. "/covers/9788308075197.jpg".
+    val coverUrl: String? = null,
+)
+
+// A book found on Google Books or Open Library by its title. Not in our catalog.
+@Serializable
+data class FoundBookDto(
+    val title: String,
+    val authors: String,
+    val isbn: String? = null,
+    val publisher: String? = null,
+    val publishedYear: Int? = null,
+    val pageCount: Int? = null,
+    val description: String? = null,
+    // A full address on Google or Open Library, not on our server.
     val coverUrl: String? = null,
 )
 

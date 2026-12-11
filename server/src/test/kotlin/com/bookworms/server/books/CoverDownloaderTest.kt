@@ -209,6 +209,64 @@ class CoverDownloaderTest {
 		server.verify()
 	}
 
+	// ---- Search by title (searchByTitle) ----
+
+	private val openLibrarySearchUrl = "https://openlibrary.org/search.json?q=Szeptacz&limit=10" +
+		"&fields=title,author_name,isbn,publisher,first_publish_year,number_of_pages_median,cover_i"
+
+	@Test
+	fun `search by title - Google first, then Open Library, the same edition once`() {
+		setUp(googleBooksApiKey = "test-key")
+		server.expect(requestTo("https://www.googleapis.com/books/v1/volumes?q=Szeptacz&maxResults=10&printType=books&key=test-key"))
+			.andRespond(
+				withSuccess(
+					"""{"items": [
+					{"volumeInfo": {"title": "Szeptacz", "authors": ["Alex North"], "publisher": "Muza", "publishedDate": "2019-06-12",
+					"pageCount": 448, "description": "Thriller.", "imageLinks": {"thumbnail": "http://books.google.com/c?id=1"},
+					"industryIdentifiers": [{"type": "ISBN_10", "identifier": "8328712504"}, {"type": "ISBN_13", "identifier": "9788328712508"}]}},
+					{"volumeInfo": {"title": "Without an author"}}
+					]}""",
+					MediaType.APPLICATION_JSON,
+				),
+			)
+		server.expect(requestTo(openLibrarySearchUrl))
+			.andRespond(
+				withSuccess(
+					"""{"docs": [
+					{"title": "Szeptacz", "author_name": ["Alex North"], "publisher": ["Muza"], "first_publish_year": 2019},
+					{"title": "The Whisper Man", "author_name": ["Steve Mosby"], "isbn": ["0241360188", "9780241360187"],
+					"publisher": ["Penguin"], "first_publish_year": 2019, "number_of_pages_median": 368, "cover_i": 8739161}
+					]}""",
+					MediaType.APPLICATION_JSON,
+				),
+			)
+
+		val found = downloader.searchByTitle("Szeptacz", 10)
+
+		assertEquals(listOf("Szeptacz", "The Whisper Man"), found.map { it.title })
+		val google = found[0]
+		assertEquals("Alex North", google.authors)
+		assertEquals("9788328712508", google.isbn)
+		assertEquals(2019.toShort(), google.publishedYear)
+		assertEquals(448, google.pageCount)
+		assertEquals("Thriller.", google.description)
+		assertEquals("https://books.google.com/c?id=1", google.coverUrl)
+		val openLibrary = found[1]
+		assertEquals("9780241360187", openLibrary.isbn)
+		assertEquals(368, openLibrary.pageCount)
+		assertEquals("https://covers.openlibrary.org/b/id/8739161-M.jpg", openLibrary.coverUrl)
+		server.verify()
+	}
+
+	@Test
+	fun `search by title without an API key - only Open Library, and nothing when it doesn't answer`() {
+		// Only this one is expected – a request to Google would fail the test.
+		server.expect(requestTo(openLibrarySearchUrl)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE))
+
+		assertEquals(emptyList(), downloader.searchByTitle("Szeptacz", 10))
+		server.verify()
+	}
+
 	private fun googleItem(itemIsbn: String) =
 		"""{"items": [{"id": "g1", "volumeInfo": {"title": "Solaris (Google)", "authors": ["Stanisław Lem", "Ktoś Inny"],
 		"publisher": "Wydawnictwo Literackie", "publishedDate": "2021-03-01", "pageCount": 320, "description": "Opis po polsku.",

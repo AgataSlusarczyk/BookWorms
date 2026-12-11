@@ -1,5 +1,7 @@
 package com.bookworms.app.data
 
+import android.content.ContentResolver
+import android.net.Uri
 import com.bookworms.app.data.auth.Session
 import com.bookworms.app.data.network.AddCopyRequestDto
 import com.bookworms.app.data.network.ApiClient
@@ -14,8 +16,13 @@ import com.bookworms.app.data.network.LoansApi
 import com.bookworms.app.ui.book.BookDetails
 import com.bookworms.app.ui.library.BookForm
 import com.bookworms.app.ui.library.OwnBook
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import java.time.Instant
 import java.time.LocalDate
@@ -108,6 +115,28 @@ class MyBooksRepository(
         return copy.toOwnBook(loan = null).withLoanOf(book)
     }
 
+    // The user's own photo of the cover (already cropped), only on this copy.
+    // Throws InvalidPhotoException when the photo can't be read or the server doesn't take it.
+    internal suspend fun changeCover(book: OwnBook, resolver: ContentResolver, photo: Uri): OwnBook {
+        // Reading and shrinking a big photo takes a moment, so not on the main thread.
+        val jpeg = withContext(Dispatchers.IO) { photoJpeg(resolver, photo) }
+        val part = MultipartBody.Part.createFormData("cover", "cover.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
+        val copy = try {
+            copies.changeCover(book.id, part)
+        } catch (e: HttpException) {
+            throw if (e.code() == 400 || e.code() == 413) InvalidPhotoException() else e
+        }
+        replaceSaved(copy)
+        return copy.toOwnBook(loan = null).withLoanOf(book)
+    }
+
+    // Back to the catalog's cover.
+    internal suspend fun removeCover(book: OwnBook): OwnBook {
+        val copy = copies.removeCover(book.id)
+        replaceSaved(copy)
+        return copy.toOwnBook(loan = null).withLoanOf(book)
+    }
+
     // The groups that see the book from now on. Empty = only the user.
     internal suspend fun setGroups(book: OwnBook, groupIds: Set<String>): OwnBook {
         val copy = copies.changeGroups(book.id, ChangeGroupsRequestDto(groupIds.toList()))
@@ -187,6 +216,7 @@ private fun CopyDto.toOwnBook(loan: LoanDto?) = OwnBook(
     description = book.description,
     myDescription = description,
     coverUrl = serverUrl(book.coverUrl),
+    ownCover = ownCover,
     // UNAVAILABLE and LOST both mean nobody can borrow it.
     availableToBorrow = availability == "AVAILABLE",
     canEditBook = canEditBook,

@@ -79,6 +79,7 @@ import com.bookworms.app.ui.groups.JoinGroupScreen
 import com.bookworms.app.ui.groups.JoinGroupViewModel
 import com.bookworms.app.ui.library.AddBookEvent
 import com.bookworms.app.ui.library.AddBookManualScreen
+import com.bookworms.app.ui.library.FindEditionCard
 import com.bookworms.app.ui.library.AddBookViewModel
 import com.bookworms.app.ui.library.BookForm
 import com.bookworms.app.ui.library.LibraryScreen
@@ -1140,6 +1141,7 @@ fun AppNavigation() {
             val state by viewModel.books.collectAsState()
             val saving by viewModel.saving.collectAsState()
             val groups by viewModel.groups.collectAsState()
+            val context = LocalContext.current
             ShowMyBooksErrors(viewModel)
 
             LoadStateScreen(
@@ -1173,6 +1175,8 @@ fun AppNavigation() {
                     onOpenBookPageClick = book.isbn?.let { isbn -> { navController.navigate(Routes.bookDetails(isbn)) } },
                     onRemoveClick = { viewModel.remove(book) },
                     onBackClick = { navController.popBackStack() },
+                    onCoverPicked = { photo -> viewModel.changeCover(book, context.contentResolver, photo) },
+                    onRemoveCoverClick = { viewModel.removeCover(book) },
                     offline = offline,
                     checking = (state as? LoadState.Ready)?.checking == true,
                     onRetryClick = viewModel::refresh,
@@ -1221,6 +1225,9 @@ fun AppNavigation() {
             val prefill by viewModel.prefill.collectAsState()
             val saving by viewModel.saving.collectAsState()
             val alreadyOwned by viewModel.alreadyOwned.collectAsState()
+            val isbnUnknown by viewModel.isbnUnknown.collectAsState()
+            val found by viewModel.found.collectAsState()
+            val picked by viewModel.picked.collectAsState()
             // My books may be open underneath (also when Add book was opened from a book's page on the way).
             // Then the new book goes straight onto its list.
             val myBooksEntry = remember(entry) { runCatching { navController.getBackStackEntry(Routes.MY_BOOKS) }.getOrNull() }
@@ -1253,6 +1260,21 @@ fun AppNavigation() {
                     onSaveClick = { viewModel.save(it) },
                     prefill = form,
                     saving = saving,
+                    // Nobody knows the scanned ISBN: look the book up by its title instead.
+                    findEdition = if (isbnUnknown && isbn != null) {
+                        {
+                            FindEditionCard(
+                                isbn = isbn,
+                                found = found,
+                                picked = picked,
+                                onSearch = viewModel::searchOnline,
+                                onPick = viewModel::pick,
+                                onSearchAgain = viewModel::unpick,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
 

@@ -1,18 +1,23 @@
 package com.bookworms.server.books
 
 import com.bookworms.server.TestcontainersConfiguration
+import com.bookworms.server.users.UserRepository
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.context.bean.override.convention.TestBean
 import org.springframework.web.client.RestClient
 import java.nio.file.Path
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -21,6 +26,7 @@ class BookCatalogTest(
 	@Autowired private val mockMvc: MockMvc,
 	@Autowired private val bookRepository: BookRepository,
 	@Autowired private val genreRepository: GenreRepository,
+	@Autowired private val userRepository: UserRepository,
 ) {
 
 	// The fake from coverDownloader() below, so the tests don't ask the real Open Library and Google Books.
@@ -142,7 +148,66 @@ class BookCatalogTest(
 		}
 	}
 
+	@AfterEach
+	fun removeReader() {
+		userRepository.findByEmail(READER_EMAIL)?.let { userRepository.delete(it) }
+	}
+
+	@Test
+	fun `searching online needs logging in`() {
+		mockMvc.get("/books/online") { param("query", "Szeptacz") }.andExpect {
+			status { isUnauthorized() }
+		}
+	}
+
+	@Test
+	fun `searching online by title gives what Google and Open Library found, without saving it`() {
+		val token = registerAndLogIn()
+
+		mockMvc.get("/books/online") {
+			param("query", "  Szeptacz  ")
+			header("Authorization", "Bearer $token")
+		}.andExpect {
+			status { isOk() }
+			jsonPath("$.length()") { value(1) }
+			jsonPath("$[0].title") { value("Szeptacz") }
+			jsonPath("$[0].authors") { value("Alex North") }
+			jsonPath("$[0].isbn") { value("9788328712508") }
+			jsonPath("$[0].publishedYear") { value(2019) }
+			jsonPath("$[0].coverUrl") { value("https://covers.example/szeptacz.jpg") }
+		}
+		// Only shown, not added to the catalog.
+		assertNull(bookRepository.findByIsbn("9788328712508"))
+	}
+
+	@Test
+	fun `a query of two letters searches nothing online`() {
+		val token = registerAndLogIn()
+
+		mockMvc.get("/books/online") {
+			param("query", "Sz")
+			header("Authorization", "Bearer $token")
+		}.andExpect {
+			status { isOk() }
+			jsonPath("$.length()") { value(0) }
+		}
+	}
+
+	private fun registerAndLogIn(): String {
+		mockMvc.post("/auth/register") {
+			contentType = MediaType.APPLICATION_JSON
+			content = """{"name": "Reader", "username": "catalog_reader", "email": "$READER_EMAIL", "password": "secret-password"}"""
+		}.andExpect { status { isCreated() } }
+		val body = mockMvc.post("/auth/login") {
+			contentType = MediaType.APPLICATION_JSON
+			content = """{"email": "$READER_EMAIL", "password": "secret-password"}"""
+		}.andReturn().response.contentAsString
+		return Regex(""""token":"([^"]+)"""").find(body)!!.groupValues[1]
+	}
+
 	companion object {
+		private const val READER_EMAIL = "catalog.reader@example.com"
+
 		// The books "on the internet" – each test puts in what it needs.
 		private val online = mutableMapOf<String, Book>()
 
@@ -153,6 +218,18 @@ class BookCatalogTest(
 				override fun fetchBook(isbn: String): Book? = online[isbn]
 
 				override fun download(isbn: String): String? = if (isbn in online) "/covers/$isbn.jpg" else null
+
+				override fun searchByTitle(query: String, limit: Int): List<FoundBook> =
+					if (query == "Szeptacz") {
+						listOf(
+							FoundBook(
+								"Szeptacz", "Alex North", "9788328712508", "Muza", 2019, 448, null,
+								"https://covers.example/szeptacz.jpg",
+							),
+						)
+					} else {
+						emptyList()
+					}
 			}
 	}
 }

@@ -1,5 +1,7 @@
 package com.bookworms.app.ui.library
 
+import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +21,7 @@ import com.bookworms.app.data.LoadState
 import com.bookworms.app.ui.components.AppCard
 import com.bookworms.app.ui.components.AppTopBar
 import com.bookworms.app.ui.components.BookCover
+import com.bookworms.app.ui.components.CoverPhotoDialog
 import com.bookworms.app.ui.components.LoadFailedMessage
 import com.bookworms.app.ui.components.LoadingIndicator
 import com.bookworms.app.ui.components.OfflineBanner
@@ -51,6 +54,10 @@ internal fun MyCopyScreen(
     onOpenBookPageClick: (() -> Unit)?,
     onRemoveClick: () -> Unit,
     onBackClick: () -> Unit,
+    // A photo for the cover of this copy, taken or picked and already cropped.
+    onCoverPicked: (Uri) -> Unit = {},
+    // Back to the catalog's cover (only offered when the copy has its own photo).
+    onRemoveCoverClick: () -> Unit = {},
     // The book is the copy saved on the phone, and nothing can be changed.
     // checking = the server is still being asked; otherwise it can't be reached.
     offline: Boolean = false,
@@ -58,6 +65,16 @@ internal fun MyCopyScreen(
     onRetryClick: () -> Unit = {},
 ) {
     var showRemoveDialog by rememberSaveable { mutableStateOf(false) }
+    var showCoverDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showCoverDialog) {
+        CoverPhotoDialog(
+            canRemove = book.ownCover,
+            onPicked = onCoverPicked,
+            onRemove = onRemoveCoverClick,
+            onDismiss = { showCoverDialog = false },
+        )
+    }
 
     Scaffold(
         // Transparent, so the misted picture behind the whole screen shows through.
@@ -82,7 +99,7 @@ internal fun MyCopyScreen(
                 .padding(16.dp),
         ) {
             if (offline) OfflineBanner(onRetryClick, checking = checking)
-            BookHeader(book)
+            BookHeader(book, onChangeCoverClick = if (offline || saving) null else ({ showCoverDialog = true }))
             WhereItIsCard(book)
 
             SectionHeader(stringResource(R.string.visible_in), Modifier.padding(top = 4.dp))
@@ -186,10 +203,23 @@ private fun VisibleInCard(
 }
 
 // Bigger cover, title, "author · year" and the ISBN.
+// onChangeCoverClick = tapping the cover (or "Change cover" under it) opens the photo choices. null = it can't change now.
 @Composable
-private fun BookHeader(book: OwnBook) {
+private fun BookHeader(book: OwnBook, onChangeCoverClick: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        BookCover(book.coverUrl, Modifier.size(width = 72.dp, height = 96.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BookCover(
+                book.coverUrl,
+                Modifier
+                    .size(width = 72.dp, height = 108.dp)
+                    .clickable(enabled = onChangeCoverClick != null) { onChangeCoverClick?.invoke() },
+            )
+            if (onChangeCoverClick != null) {
+                TextButton(onClick = onChangeCoverClick, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text(stringResource(R.string.cover_change), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
         Spacer(Modifier.width(16.dp))
         Column {
             Text(book.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

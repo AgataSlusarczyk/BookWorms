@@ -1,5 +1,7 @@
 package com.bookworms.app.ui.library
 
+import android.content.ContentResolver
+import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -7,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.bookworms.app.R
 import com.bookworms.app.data.CopyLentException
 import com.bookworms.app.data.GroupsRepository
+import com.bookworms.app.data.InvalidPhotoException
 import com.bookworms.app.data.LoadState
 import com.bookworms.app.data.MyBooksRepository
 import com.bookworms.app.data.load
@@ -86,6 +89,20 @@ internal class MyBooksViewModel(
     fun setVisibleIn(book: OwnBook, groupId: String, visible: Boolean) = save {
         val groupIds = if (visible) book.groupIds + groupId else book.groupIds - groupId
         replace(repository.setGroups(book, groupIds))
+    }
+
+    // A photo the user took or picked (already cropped) becomes the cover of their copy.
+    fun changeCover(book: OwnBook, resolver: ContentResolver, photo: Uri) = save {
+        try {
+            replace(repository.changeCover(book, resolver, photo))
+        } catch (e: InvalidPhotoException) {
+            _events.send(MyBooksEvent.Failed(R.string.cover_photo_invalid))
+        }
+    }
+
+    // Back to the catalog's cover.
+    fun removeCover(book: OwnBook) = save {
+        replace(repository.removeCover(book))
     }
 
     fun setMyDescription(book: OwnBook, text: String) = save {

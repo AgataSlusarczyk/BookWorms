@@ -47,6 +47,14 @@ class BookService(
 		return bookRepository.save(fetched)
 	}
 
+	// Books on the internet by their title (and author), for a scanned ISBN nobody knows. A query of 2 letters or fewer
+	// would match nearly everything, so it gives nothing.
+	fun searchOnline(query: String): List<FoundBook> {
+		val text = query.trim().take(MAX_ONLINE_QUERY)
+		if (text.length < MIN_ONLINE_QUERY) return emptyList()
+		return coverDownloader.searchByTitle(text, ONLINE_LIMIT)
+	}
+
 	// "%text%" in lower case, with % and _ typed by the user treated as plain characters.
 	private fun likePattern(text: String): String {
 		val escaped = text.lowercase()
@@ -58,6 +66,9 @@ class BookService(
 
 	companion object {
 		const val MAX_LIMIT = 100
+		const val MIN_ONLINE_QUERY = 3
+		const val MAX_ONLINE_QUERY = 200
+		const val ONLINE_LIMIT = 10
 	}
 }
 

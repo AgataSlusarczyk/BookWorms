@@ -9,6 +9,7 @@ import com.bookworms.server.copies.dto.CopyResponse
 import com.bookworms.server.copies.dto.EditBookRequest
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -18,8 +19,10 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.multipart.MultipartFile
 import java.util.UUID
 
 // The logged-in user's own books. Every address needs a token (see SecurityConfig).
@@ -72,6 +75,21 @@ class CopyController(
 		@Valid @RequestBody request: ChangeDescriptionRequest,
 	): CopyResponse =
 		copyService.changeDescription(jwt.userId(), id, request.description)
+
+	// The owner's own photo of the cover, as a file in a form, in the part called "cover". JPEG or PNG, up to 5 MB.
+	// Only this copy shows it – the catalog's cover stays for everyone else.
+	@PutMapping("/copies/{id}/cover", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
+	fun changeCover(
+		@AuthenticationPrincipal jwt: Jwt,
+		@PathVariable id: UUID,
+		@RequestPart("cover") cover: MultipartFile,
+	): CopyResponse =
+		cover.inputStream.use { copyService.changeCover(jwt.userId(), id, it) }
+
+	// Back to the catalog's cover.
+	@DeleteMapping("/copies/{id}/cover")
+	fun removeCover(@AuthenticationPrincipal jwt: Jwt, @PathVariable id: UUID): CopyResponse =
+		copyService.removeCover(jwt.userId(), id)
 
 	@DeleteMapping("/copies/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)

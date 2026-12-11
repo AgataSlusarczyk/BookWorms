@@ -57,12 +57,29 @@ class PhotoFiles(
 		return "/photos/$name"
 	}
 
+	// The same picture under a new name, e.g. a copy's cover photo becoming the book's cover too –
+	// so either one can be removed without taking the other away.
+	fun duplicate(photoUrl: String): String {
+		val name = "${UUID.randomUUID()}.jpg"
+		Files.copy(properties.dir.resolve(fileName(photoUrl)), properties.dir.resolve(name))
+		return "/photos/$name"
+	}
+
 	// The old photo, after a new one replaced it or the user removed it. A missing file is fine.
 	fun delete(photoUrl: String?) {
 		val name = photoUrl?.removePrefix("/photos/") ?: return
 		// Only a plain file name from our folder, never a path that leads somewhere else.
 		if (name.isEmpty() || name.contains('/') || name.contains('\\') || name.contains("..")) return
 		Files.deleteIfExists(properties.dir.resolve(name))
+	}
+
+	// The file name of a photo this class saved – never a path that leads out of the folder.
+	private fun fileName(photoUrl: String): String {
+		val name = photoUrl.removePrefix("/photos/")
+		require(name.isNotEmpty() && !name.contains('/') && !name.contains('\\') && !name.contains("..")) {
+			"Not one of our photos: $photoUrl"
+		}
+		return name
 	}
 
 	// JPEG has no see-through parts, so a PNG's transparent background turns white.

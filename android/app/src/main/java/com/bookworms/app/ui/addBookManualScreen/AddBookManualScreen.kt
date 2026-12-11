@@ -39,6 +39,8 @@ internal fun AddBookManualScreen(
     saving: Boolean = false,
     // Editing a catalog book: it's shared, so only the user's own description can change.
     onlyDescription: Boolean = false,
+    // At the top instead of "Scan ISBN", when nobody knows the scanned ISBN (see FindEditionCard).
+    findEdition: (@Composable () -> Unit)? = null,
 ) {
     val start = editing ?: prefill ?: BookForm()
     // rememberSaveable, so typed text survives rotating the phone.
@@ -70,8 +72,10 @@ internal fun AddBookManualScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
         ) {
-            // Only when adding a new book – an edited or prefilled book already has its details.
-            if (editing == null && prefill?.title.isNullOrEmpty()) {
+            if (findEdition != null) {
+                findEdition()
+            } else if (editing == null && prefill?.title.isNullOrEmpty()) {
+                // Only when adding a new book – an edited or prefilled book already has its details.
                 ScanIsbnCard(onClick = onScanIsbnClick)
 
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
